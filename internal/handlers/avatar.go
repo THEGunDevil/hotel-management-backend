@@ -5,7 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"typerush/internal/database"
+	"hotel-management-backend/internal/database"
 
 	"github.com/cloudinary/cloudinary-go/v2"
 	"github.com/cloudinary/cloudinary-go/v2/api/uploader"

@@ -2,24 +2,23 @@ package handlers
 
 import (
 	"errors"
+	"hotel-management-backend/internal/database"
+	"hotel-management-backend/internal/models"
+	"hotel-management-backend/internal/utils"
 	"log"
 	"net/http"
 	"strings"
-	"typerush/internal/database"
-	"typerush/internal/models"
-	"typerush/internal/utils/jwt"
-
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/bcrypt"
 )
 
-
 type UserHandler struct {
 	DB         *database.Queries // Receives the universal query wrapper
-	JWTManager *jwt.JWTManager
+	JWTManager *utils.JWTManager
 }
+
 func (h *UserHandler) Register(c *gin.Context) {
 	var req models.RegistrationRequest
 
@@ -31,17 +30,17 @@ func (h *UserHandler) Register(c *gin.Context) {
 		return
 	}
 	if err := VerifyTurnstile(c.Request.Context(), req.TurnstileToken, c.ClientIP()); err != nil {
-			if errors.Is(err, ErrTurnstileUnavailable) {
-				log.Printf("[Turnstile Error] %v | Client IP: %s", err, c.ClientIP())
-				c.JSON(http.StatusServiceUnavailable, gin.H{
-					"error": "Verification is temporarily unavailable. Please try again.",
-				})
-				return
-			}
-			log.Printf("[Registration Failed] Turnstile rejected: %v | Client IP: %s", err, c.ClientIP())
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Verification failed. Please try again."})
+		if errors.Is(err, ErrTurnstileUnavailable) {
+			log.Printf("[Turnstile Error] %v | Client IP: %s", err, c.ClientIP())
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"error": "Verification is temporarily unavailable. Please try again.",
+			})
 			return
 		}
+		log.Printf("[Registration Failed] Turnstile rejected: %v | Client IP: %s", err, c.ClientIP())
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Verification failed. Please try again."})
+		return
+	}
 	// 2. Hash the password safely using Bcrypt
 	// Use bcrypt.DefaultCost (10) for a secure balance between speed and security
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
@@ -66,13 +65,8 @@ func (h *UserHandler) Register(c *gin.Context) {
 	h.sendOTPAsync(user.ID, user.Email)
 	c.JSON(http.StatusCreated, gin.H{
 		"message": "User registered successfully",
-		"user": gin.H{
-			"user_name": user.UserName,
-			"email":     user.Email,
-		},
 	})
 }
-
 
 func (h *UserHandler) LogIn(c *gin.Context) {
 	var req models.LogInRequest
@@ -152,9 +146,9 @@ func (h *UserHandler) LogIn(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Login successful",
-		"user": models.UserResponse{
+		"user": models.User{
 			UserName:  user.UserName,
-			Role: user.Role,
+			Role:      user.Role,
 			Email:     user.Email,
 			AvatarUrl: user.AvatarUrl.String,
 		},
@@ -302,9 +296,9 @@ func (h *UserHandler) GetUser(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"user": models.UserResponse{
+		"user": models.User{
 			UserName:  user.UserName,
-			Role: user.Role,
+			Role:      user.Role,
 			Email:     user.Email,
 			AvatarUrl: user.AvatarUrl.String,
 		},

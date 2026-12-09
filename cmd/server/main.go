@@ -2,18 +2,15 @@ package main
 
 import (
 	"fmt"
+	"hotel-management-backend/internal/config"
+	"hotel-management-backend/internal/database"
+	"hotel-management-backend/internal/handlers"
+	"hotel-management-backend/internal/middleware"
+	"hotel-management-backend/internal/utils"
 	"log"
 	"net/http"
 	"os"
 	"time"
-	"typerush/internal/config"
-	"typerush/internal/database"
-	"typerush/internal/handlers"
-	"typerush/internal/middleware"
-	"typerush/internal/utils/jwt"
-
-	// "/internal/middleware"
-
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,7 +21,7 @@ type Server struct {
 	router    *gin.Engine
 	dbPool    *pgxpool.Pool
 	dbQueries *database.Queries // ✅ Fixed: Prefixed with package name 'database'
-	jwt       *jwt.JWTManager
+	jwt       *utils.JWTManager
 }
 
 func init() {
@@ -53,7 +50,7 @@ func main() {
 	}
 
 	cfg := config.Load()
-	jwtManager, err := jwt.NewJWTManager(
+	jwtManager, err := utils.NewJWTManager(
 		cfg.AccessTokenSecret,
 		cfg.RefreshTokenSecret,
 		15*time.Minute,

@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"typerush/internal/database"
-	"typerush/internal/utils"
+	"hotel-management-backend/internal/database"
+	"hotel-management-backend/internal/utils"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"

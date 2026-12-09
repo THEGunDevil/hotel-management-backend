@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"typerush/internal/database"
+	"hotel-management-backend/internal/database"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -60,7 +60,6 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 		Role           string  `json:"role"`
 		IsBanned       bool    `json:"is_banned"`
 		BanReason      *string `json:"ban_reason"`
-		TestsCompleted int64   `json:"tests_completed"`
 		CreatedAt      string  `json:"created_at"`
 	}
 
@@ -74,7 +73,6 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 			Email:          r.Email,
 			Role:           r.Role,
 			IsBanned:       r.IsBanned,
-			TestsCompleted: r.TestsCompleted,
 			CreatedAt:      r.CreatedAt.Time.Format("2006-01-02T15:04:05Z07:00"),
 		}
 		if r.AvatarUrl.Valid {

@@ -1,0 +1,32 @@
+-- name: ListAllBookings :many
+SELECT * FROM bookings ORDER BY created_at DESC;
+
+-- name: ListBookingsByPhone :many
+SELECT * FROM bookings WHERE phone = $1 ORDER BY created_at DESC;
+
+-- name: GetBookingByID :one
+SELECT * FROM bookings WHERE id = $1;
+
+-- name: CreateBooking :one
+INSERT INTO bookings (
+    guest_id, guest, phone, room_id, check_in, check_out,
+    total, status, payment_plan, deposit_method
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING *;
+
+-- name: UpdateBookingStatus :one
+UPDATE bookings
+SET status     = $2,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;
+
+-- name: CheckOutBooking :one
+UPDATE bookings
+SET status     = 'Checked-out',
+    extra      = $2,
+    extra_note = $3,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;

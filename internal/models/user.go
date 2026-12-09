@@ -5,20 +5,6 @@ import (
 
 	"github.com/google/uuid"
 )
-
-type User struct {
-	ID           uuid.UUID ` json:"id"`
-	UserName     string    `json:"name"`
-	Email        string    `json:"email"`
-	AvatarUrl    string    `json:"avatar_url"`
-	Role         string    `json:"role"`
-	Password     string    `json:"-"`
-	TokenVersion int32     `json:"-"`
-	IsBanned     bool      `json:"-"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
-}
-
 type RegistrationRequest struct {
 	UserName       string `json:"user_name" binding:"required"`
 	Email          string `json:"email" binding:"required,email"`
@@ -29,26 +15,73 @@ type LogInRequest struct {
 	Email    string `json:"email" binding:"required,email,max=254"`
 	Password string `json:"password" binding:"required,min=8,max=12"`
 }
+type User struct {
+	ID           uuid.UUID ` json:"_"`
+	UserName     string    `json:"name"`
+	Email        string    `json:"email"`
+	Phone        string    `json:"phone"`
+	AvatarUrl    string    `json:"avatar_url"`
+	Role         string    `json:"role"`
+	Password     string    `json:"-"`
+	TokenVersion int32     `json:"-"`
+	IsBanned     bool      `json:"-"`
+	CreatedAt    time.Time `json:"created_at"`
+}
 
-type UserResponse struct {
-	UserName  string `json:"user_name"`
-	Role      string `json:"role"`
-	Email     string `json:"email"`
-	AvatarUrl string `json:"avatar_url"`
+
+
+type Room struct {
+	ID          string `json:"id"`
+	Number      string `json:"number"`
+	Type        string `json:"type"`
+	Capacity    int    `json:"capacity"`
+	Price       int    `json:"price"`
+	Status      string `json:"status"` // "Available" | "Occupied" | "Maintenance"
+	Description string `json:"description"`
+	Image       string `json:"image"`
 }
-type RecentTests struct {
-	WPM             float64   `json:"wpm"`
-	Accuracy        float64   `json:"accuracy"`
-	DurationSeconds int       `json:"duration_seconds"`
-	CreatedAt       time.Time `json:"created_at"`
+
+type Guest struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Phone   string `json:"phone"`
+	Email   string `json:"email"`
+	Address string `json:"address"`
 }
-type ProfileResponse struct {
-	UserName        string       `json:"user_name"`
-	Role            string       `json:"role"`
-	Email           string       `json:"email"`
-	AvatarUrl       string       `json:"avatar_url"`
-	TestCompleted   int16        `json:"test_completed"`
-	BestWPM         float64      `json:"best_wpm" binding:"gte=0"`
-	AverageAccuracy float64      `json:"average_accuracy" binding:"gte=0"`
-	RecentTests     []RecentTest `json:"recent_tests"`
+
+type Booking struct {
+	ID            string  `json:"id"`
+	GuestID       *string `json:"guestId,omitempty"`
+	Guest         string  `json:"guest"`
+	Phone         string  `json:"phone"`
+	RoomID        string  `json:"roomId"`
+	CheckIn       string  `json:"checkIn"`  // "YYYY-MM-DD"
+	CheckOut      string  `json:"checkOut"` // "YYYY-MM-DD"
+	Total         int     `json:"total"`
+	Extra         int     `json:"extra"`
+	ExtraNote     string  `json:"extraNote,omitempty"`
+	Status        string  `json:"status"`        // "Pending" | "Confirmed" | "Checked-in" | "Checked-out" | "Cancelled"
+	PaymentPlan   string  `json:"paymentPlan"`   // "Advance deposit" | "Pay at hotel"
+	DepositMethod *string `json:"depositMethod,omitempty"`
+	CreatedAt     string  `json:"createdAt,omitempty"`
+}
+
+type Payment struct {
+	ID        string `json:"id"`
+	BookingID string `json:"bookingId"`
+	Amount    int    `json:"amount"`
+	Method    string `json:"method"` // "Cash" | "Card" | "Mobile Banking"
+	Date      string `json:"date"`   // "YYYY-MM-DD"
+	Kind      string `json:"kind"`   // "Deposit" | "Balance" | "Extra"
+}
+
+type Settings struct {
+	HotelName      string `json:"hotelName"`
+	Phone          string `json:"phone"`
+	Email          string `json:"email"`
+	Address        string `json:"address"`
+	Currency       string `json:"currency"` // "BDT"
+	AdminName      string `json:"adminName"`
+	AdminEmail     string `json:"adminEmail"`
+	DepositPercent int    `json:"depositPercent"`
 }
