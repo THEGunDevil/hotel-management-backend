@@ -66,7 +66,8 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, e
 }
 
 const deleteRoom = `-- name: DeleteRoom :exec
-DELETE FROM rooms WHERE id = $1
+DELETE FROM rooms
+WHERE id = $1
 `
 
 func (q *Queries) DeleteRoom(ctx context.Context, id pgtype.UUID) error {
@@ -94,6 +95,22 @@ func (q *Queries) GetRoomByID(ctx context.Context, id pgtype.UUID) (Room, error)
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const hasActiveBookingsForRoom = `-- name: HasActiveBookingsForRoom :one
+SELECT EXISTS (
+    SELECT 1
+    FROM bookings
+    WHERE room_id = $1
+      AND status IN ('Pending', 'Confirmed', 'Checked-in')
+)
+`
+
+func (q *Queries) HasActiveBookingsForRoom(ctx context.Context, roomID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasActiveBookingsForRoom, roomID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listAvailableRooms = `-- name: ListAvailableRooms :many

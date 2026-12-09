@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hotel-management-backend/internal/config"
 	"hotel-management-backend/internal/database"
+	db "hotel-management-backend/internal/database"
 	"hotel-management-backend/internal/handlers"
 	"hotel-management-backend/internal/middleware"
 	"hotel-management-backend/internal/utils"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"time"
+
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,22 +20,26 @@ import (
 )
 
 type Server struct {
-	router    *gin.Engine
-	dbPool    *pgxpool.Pool
-	dbQueries *database.Queries // ✅ Fixed: Prefixed with package name 'database'
-	jwt       *utils.JWTManager
+	router          *gin.Engine
+	dbPool          *pgxpool.Pool
+	dbQueries       *database.Queries
+	jwt             *utils.JWTManager
+	roomHandler     *handlers.RoomHandler
+	bookingHandler  *handlers.BookingHandler
+	paymentHandler  *handlers.PaymentHandler
+	guestHandler    *handlers.GuestHandler
+	settingHandler  *handlers.SettingHandler
+	activityHandler *handlers.ActivityHandler
 }
 
 func init() {
 	appEnv := os.Getenv("APP_ENV")
-
 	if appEnv == "" {
 		appEnv = "development"
-		os.Setenv("APP_ENV", appEnv)
+		_ = os.Setenv("APP_ENV", appEnv)
 	}
 
 	envFile := fmt.Sprintf(".env.%s", appEnv)
-
 	if err := godotenv.Load(envFile); err != nil {
 		log.Printf("Warning: %s not found", envFile)
 	}
@@ -42,7 +48,6 @@ func init() {
 }
 
 func main() {
-
 	if os.Getenv("APP_ENV") == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	} else {
@@ -59,34 +64,43 @@ func main() {
 	if err != nil {
 		log.Fatalf("JWT initialization failed: %v", err)
 	}
-	db, err := database.Connect(cfg)
+
+	pool, err := db.Connect(cfg)
 	if err != nil {
 		log.Fatalf("Database connection failed: %v", err)
 	}
-	defer db.Close()
+	defer pool.Close()
 
-	r := gin.Default()
-	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:3000", "https://typerush.dpdns.org", "https://www.typerush.dpdns.org"},
-		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
-		ExposeHeaders:    []string{"Content-Length"},
-		AllowCredentials: true,
-		MaxAge:           12 * time.Hour, // Cache preflight requests for 12 hours
-	}),
+	r := gin.New()
+	r.Use(
+		cors.New(cors.Config{
+			AllowOrigins: []string{
+				"http://localhost:3000"},
+			AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+			AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
+			ExposeHeaders:    []string{"Content-Length"},
+			AllowCredentials: true,
+			MaxAge:           12 * time.Hour,
+		}),
 		gin.Logger(),
 		gin.Recovery(),
 	)
 
-	// ✅ Initialized: Wrapped the connection pool with your SQLC wrapper
+	queries := database.New(pool)
+
 	server := &Server{
-		router:    r,
-		dbPool:    db,
-		dbQueries: database.NewQueries(db),
-		jwt:       jwtManager,
+		router:          r,
+		dbPool:          pool,
+		dbQueries:       queries,
+		jwt:             jwtManager,
+		roomHandler:     handlers.NewRoomHandler(queries),
+		bookingHandler:  handlers.NewBookingHandler(queries, pool),
+		paymentHandler:  handlers.NewPaymentHandler(queries, pool),
+		guestHandler:    handlers.NewGuestHandler(queries),
+		settingHandler:  handlers.NewSettingHandler(queries),
+		activityHandler: handlers.NewActivityHandler(queries),
 	}
 
-	// Register application routes
 	server.setupRoutes()
 
 	port := cfg.Port
@@ -95,21 +109,20 @@ func main() {
 	}
 
 	log.Printf("Server running on port %s...\n", port)
-
 	if err := r.Run(":" + port); err != nil {
-		log.Printf("Server error: %v", err)
+		log.Fatalf("Server error: %v", err)
 	}
 }
 
-// setupRoutes registers application routes
 func (s *Server) setupRoutes() {
 	userHandler := &handlers.UserHandler{
 		DB:         s.dbQueries,
 		JWTManager: s.jwt,
 	}
+
 	s.router.GET("", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
-			"message": "Welcome to  API",
+			"message": "Welcome to Padma Riverside Hotel API",
 		})
 	})
 	s.router.GET("/health", func(c *gin.Context) {
@@ -134,30 +147,16 @@ func (s *Server) setupRoutes() {
 		users.DELETE("/avatar", middleware.AuthMiddleware(s.jwt), userHandler.DeleteAvatar)
 	}
 
-	profile := s.router.Group("/profile")
-	{
-		profile.GET("", middleware.AuthMiddleware(s.jwt), userHandler.GetProfile)
-	}
-
-	stats := s.router.Group("/stats")
-	{
-		stats.GET("", middleware.AuthMiddleware(s.jwt), userHandler.GetStats)
-		stats.POST("", middleware.AuthMiddleware(s.jwt), userHandler.CreateStats)
-	}
-	passage := s.router.Group("/passage")
-	{
-		passage.GET("", userHandler.GetPassage)
-		// stats.POST("", middleware.AuthMiddleware(s.jwt), userHandler.CreateStats)
-	}
 	otp := s.router.Group("/otp")
 	{
 		otp.POST("/verify", userHandler.VerifyOTP)
 		otp.POST("/resend", userHandler.CreateOTP)
 	}
+
 	admin := s.router.Group(
 		"/admin",
 		middleware.AuthMiddleware(s.jwt),
-		middleware.RequireRole("sys_admin"),
+		middleware.RequireRole("admin"),
 	)
 	{
 		admin.GET("/users", userHandler.ListUsers)
@@ -166,5 +165,45 @@ func (s *Server) setupRoutes() {
 		admin.PATCH("/users/:id/role", userHandler.ChangeUserRole)
 		admin.POST("/users/:id/logout", userHandler.ForceLogoutUser)
 		admin.DELETE("/users/:id", userHandler.DeleteUser)
+	}
+
+	api := s.router.Group("/api")
+
+	// Public room & settings read routes
+	api.GET("/rooms", s.roomHandler.GetRooms)
+	api.GET("/rooms/available", s.roomHandler.GetAvailableRooms)
+	api.GET("/settings", s.settingHandler.GetSettings)
+
+	// Public booking creation
+	api.POST("/bookings", s.bookingHandler.CreateBooking)
+
+	// Protected routes
+	protected := api.Group("")
+	protected.Use(middleware.AuthMiddleware(s.jwt))
+	{
+		// Bookings (handler checks staff vs guest ownership)
+		protected.GET("/bookings", s.bookingHandler.GetBookings)
+
+		// Staff & Admin routes
+		staff := protected.Group("")
+		staff.Use(middleware.RequireRole("staff", "admin"))
+		{
+			staff.POST("/rooms", s.roomHandler.CreateRoom)
+			staff.PUT("/rooms/:id", s.roomHandler.UpdateRoom)
+			staff.DELETE("/rooms/:id", s.roomHandler.DeleteRoom)
+
+			staff.PATCH("/bookings/:id/status", s.bookingHandler.SetBookingStatus)
+			staff.POST("/bookings/:id/check-out", s.bookingHandler.CheckOut)
+			staff.POST("/bookings/:id/payments", s.paymentHandler.AddPayment)
+
+			staff.GET("/payments", s.paymentHandler.GetPayments)
+
+			staff.GET("/guests", s.guestHandler.GetGuests)
+			staff.POST("/guests", s.guestHandler.CreateGuest)
+			staff.PUT("/guests/:id", s.guestHandler.UpdateGuest)
+
+			staff.PUT("/settings", s.settingHandler.UpdateSettings)
+			staff.GET("/activities", s.activityHandler.GetActivities)
+		}
 	}
 }

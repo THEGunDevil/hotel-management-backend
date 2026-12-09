@@ -23,3 +23,11 @@ SET name       = $2,
     updated_at = NOW()
 WHERE id = $1
 RETURNING *;
+
+-- name: GetGuestByID :one
+SELECT * FROM guests WHERE id = $1;
+
+-- name: CreateGuest :one
+INSERT INTO guests (name, phone, email, address)
+VALUES ($1, $2, $3, $4)
+RETURNING *;

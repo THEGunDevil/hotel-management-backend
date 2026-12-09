@@ -44,5 +44,14 @@ UPDATE rooms SET status = $2, updated_at = NOW() WHERE id = $1;
 SELECT COUNT(*) FROM bookings
 WHERE room_id = $1 AND status IN ('Pending', 'Confirmed', 'Checked-in');
 
+-- name: HasActiveBookingsForRoom :one
+SELECT EXISTS (
+    SELECT 1
+    FROM bookings
+    WHERE room_id = $1
+      AND status IN ('Pending', 'Confirmed', 'Checked-in')
+);
+
 -- name: DeleteRoom :exec
-DELETE FROM rooms WHERE id = $1;
+DELETE FROM rooms
+WHERE id = $1;

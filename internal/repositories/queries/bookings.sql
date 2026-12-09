@@ -30,3 +30,13 @@ SET status     = 'Checked-out',
     updated_at = NOW()
 WHERE id = $1
 RETURNING *;
+
+-- name: CheckOutBookingWithTotal :one
+UPDATE bookings
+SET status     = 'Checked-out',
+    extra      = $2,
+    extra_note = $3,
+    total      = $4,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;

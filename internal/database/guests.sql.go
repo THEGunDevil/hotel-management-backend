@@ -11,6 +11,60 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createGuest = `-- name: CreateGuest :one
+INSERT INTO guests (name, phone, email, address)
+VALUES ($1, $2, $3, $4)
+RETURNING id, user_id, name, phone, email, address, created_at, updated_at
+`
+
+type CreateGuestParams struct {
+	Name    string `json:"name"`
+	Phone   string `json:"phone"`
+	Email   string `json:"email"`
+	Address string `json:"address"`
+}
+
+func (q *Queries) CreateGuest(ctx context.Context, arg CreateGuestParams) (Guest, error) {
+	row := q.db.QueryRow(ctx, createGuest,
+		arg.Name,
+		arg.Phone,
+		arg.Email,
+		arg.Address,
+	)
+	var i Guest
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.Phone,
+		&i.Email,
+		&i.Address,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getGuestByID = `-- name: GetGuestByID :one
+SELECT id, user_id, name, phone, email, address, created_at, updated_at FROM guests WHERE id = $1
+`
+
+func (q *Queries) GetGuestByID(ctx context.Context, id pgtype.UUID) (Guest, error) {
+	row := q.db.QueryRow(ctx, getGuestByID, id)
+	var i Guest
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.Phone,
+		&i.Email,
+		&i.Address,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getGuestByPhone = `-- name: GetGuestByPhone :one
 SELECT id, user_id, name, phone, email, address, created_at, updated_at FROM guests WHERE phone = $1
 `

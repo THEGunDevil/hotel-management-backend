@@ -3,12 +3,12 @@ package middleware
 import (
 	"net/http"
 	"strings"
-	"hotel-management-backend/internal/utils/jwt"
+	"hotel-management-backend/internal/utils"
 
 	"github.com/gin-gonic/gin"
 )
 
-func AuthMiddleware(jwtManager *jwt.JWTManager) gin.HandlerFunc {
+func AuthMiddleware(jwtManager *utils.JWTManager) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var tokenString string
 
@@ -71,27 +71,6 @@ func RequireRole(roles ...string) gin.HandlerFunc {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 			"error": "forbidden: insufficient permissions",
 		})
-	}
-}
-// // AdminOnly ensures the request is from an admin
-func AdminOnly() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		role, _ := c.Get("userRole")
-		if role != "admin" {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin access required"})
-			return
-		}
-		c.Next()
-	}
-}
-func StaffOnly() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		role, _ := c.Get("userRole")
-		if (role != "admin") || (role != "staff") {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin of staff access required"})
-			return
-		}
-		c.Next()
 	}
 }
 // package middleware

@@ -50,6 +50,52 @@ func (q *Queries) CheckOutBooking(ctx context.Context, arg CheckOutBookingParams
 	return i, err
 }
 
+const checkOutBookingWithTotal = `-- name: CheckOutBookingWithTotal :one
+UPDATE bookings
+SET status     = 'Checked-out',
+    extra      = $2,
+    extra_note = $3,
+    total      = $4,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING id, guest_id, guest, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at
+`
+
+type CheckOutBookingWithTotalParams struct {
+	ID        pgtype.UUID `json:"id"`
+	Extra     int32       `json:"extra"`
+	ExtraNote string      `json:"extra_note"`
+	Total     int32       `json:"total"`
+}
+
+func (q *Queries) CheckOutBookingWithTotal(ctx context.Context, arg CheckOutBookingWithTotalParams) (Booking, error) {
+	row := q.db.QueryRow(ctx, checkOutBookingWithTotal,
+		arg.ID,
+		arg.Extra,
+		arg.ExtraNote,
+		arg.Total,
+	)
+	var i Booking
+	err := row.Scan(
+		&i.ID,
+		&i.GuestID,
+		&i.Guest,
+		&i.Phone,
+		&i.RoomID,
+		&i.CheckIn,
+		&i.CheckOut,
+		&i.Total,
+		&i.Extra,
+		&i.ExtraNote,
+		&i.Status,
+		&i.PaymentPlan,
+		&i.DepositMethod,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createBooking = `-- name: CreateBooking :one
 INSERT INTO bookings (
     guest_id, guest, phone, room_id, check_in, check_out,

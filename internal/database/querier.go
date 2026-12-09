@@ -13,8 +13,10 @@ import (
 type Querier interface {
 	BanUserByID(ctx context.Context, arg BanUserByIDParams) error
 	CheckOutBooking(ctx context.Context, arg CheckOutBookingParams) (Booking, error)
+	CheckOutBookingWithTotal(ctx context.Context, arg CheckOutBookingWithTotalParams) (Booking, error)
 	CountActiveBookingsForRoom(ctx context.Context, roomID pgtype.UUID) (int64, error)
 	CreateBooking(ctx context.Context, arg CreateBookingParams) (Booking, error)
+	CreateGuest(ctx context.Context, arg CreateGuestParams) (Guest, error)
 	CreateOTP(ctx context.Context, arg CreateOTPParams) (EmailVerification, error)
 	CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error)
 	CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, error)
@@ -23,6 +25,7 @@ type Querier interface {
 	DeleteRoom(ctx context.Context, id pgtype.UUID) error
 	DeleteUserByID(ctx context.Context, id pgtype.UUID) error
 	GetBookingByID(ctx context.Context, id pgtype.UUID) (Booking, error)
+	GetGuestByID(ctx context.Context, id pgtype.UUID) (Guest, error)
 	GetGuestByPhone(ctx context.Context, phone string) (Guest, error)
 	GetOTPHashByUserID(ctx context.Context, userID pgtype.UUID) (GetOTPHashByUserIDRow, error)
 	GetRoomByID(ctx context.Context, id pgtype.UUID) (Room, error)
@@ -31,6 +34,7 @@ type Querier interface {
 	GetUserByEmailOrPhone(ctx context.Context, lower string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	GetUserCounts(ctx context.Context) (GetUserCountsRow, error)
+	HasActiveBookingsForRoom(ctx context.Context, roomID pgtype.UUID) (bool, error)
 	IncrementOTPAttempts(ctx context.Context, id pgtype.UUID) (int32, error)
 	IncrementTokenVersion(ctx context.Context, id pgtype.UUID) (int32, error)
 	ListAllBookings(ctx context.Context) ([]Booking, error)

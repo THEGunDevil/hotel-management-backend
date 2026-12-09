@@ -1,18 +1,18 @@
 package handlers
 
 import (
+	"hotel-management-backend/internal/database"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
-	"hotel-management-backend/internal/database"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-var allowedRoles = map[string]bool{"user": true, "agent": true, "sys_admin": true}
+var allowedRoles = map[string]bool{"guest": true, "staff": true, "admin": true}
 
 // Parses :id and blocks admins from acting on themselves.
 func (h *UserHandler) adminTarget(c *gin.Context) (pgtype.UUID, bool) {
@@ -53,14 +53,14 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 	}
 
 	type item struct {
-		ID             string  `json:"id"`
-		UserName       string  `json:"user_name"`
-		Email          string  `json:"email"`
-		AvatarURL      *string `json:"avatar_url"`
-		Role           string  `json:"role"`
-		IsBanned       bool    `json:"is_banned"`
-		BanReason      *string `json:"ban_reason"`
-		CreatedAt      string  `json:"created_at"`
+		ID        string  `json:"id"`
+		UserName  string  `json:"user_name"`
+		Email     string  `json:"email"`
+		AvatarURL *string `json:"avatar_url"`
+		Role      string  `json:"role"`
+		IsBanned  bool    `json:"is_banned"`
+		BanReason *string `json:"ban_reason"`
+		CreatedAt string  `json:"created_at"`
 	}
 
 	users := make([]item, 0, len(rows))
@@ -68,12 +68,12 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 	for _, r := range rows {
 		total = r.Total
 		it := item{
-			ID:             uuid.UUID(r.ID.Bytes).String(),
-			UserName:       r.UserName,
-			Email:          r.Email,
-			Role:           r.Role,
-			IsBanned:       r.IsBanned,
-			CreatedAt:      r.CreatedAt.Time.Format("2006-01-02T15:04:05Z07:00"),
+			ID:        uuid.UUID(r.ID.Bytes).String(),
+			UserName:  r.UserName,
+			Email:     r.Email,
+			Role:      r.Role,
+			IsBanned:  r.IsBanned,
+			CreatedAt: r.CreatedAt.Time.Format("2006-01-02T15:04:05Z07:00"),
 		}
 		if r.AvatarUrl.Valid {
 			it.AvatarURL = &r.AvatarUrl.String

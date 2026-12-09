@@ -8,7 +8,7 @@ CREATE TABLE rooms (
     price       INT  NOT NULL CHECK (price >= 0), -- BDT per night
     status      TEXT NOT NULL DEFAULT 'Available' CHECK (status IN ('Available', 'Occupied', 'Maintenance')),
     description TEXT NOT NULL DEFAULT '',
-    image       TEXT NOT NULL DEFAULT '/images/room-double.jpg',
+    image       TEXT NOT NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
