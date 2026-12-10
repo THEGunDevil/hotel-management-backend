@@ -91,14 +91,14 @@ type Setting struct {
 type User struct {
 	ID           pgtype.UUID        `json:"id"`
 	UserName     string             `json:"user_name"`
-	Email        string             `json:"email"`
+	Email        pgtype.Text        `json:"email"`
 	Phone        string             `json:"phone"`
 	AvatarUrl    pgtype.Text        `json:"avatar_url"`
 	PasswordHash string             `json:"password_hash"`
 	Role         string             `json:"role"`
 	IsBanned     bool               `json:"is_banned"`
+	BanReason    pgtype.Text        `json:"ban_reason"`
 	TokenVersion int32              `json:"token_version"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	BanReason    pgtype.Text        `json:"ban_reason"`
 }

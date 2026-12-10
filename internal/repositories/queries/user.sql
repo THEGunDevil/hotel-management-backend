@@ -1,8 +1,6 @@
--- name: CreateUser :one
+-- name: CreateUser :exec
 INSERT INTO users (user_name, email, phone, password_hash)
-VALUES ($1, NULLIF(sqlc.arg(email)::text, ''), $2, $3)
-RETURNING *;
-
+VALUES ($1, NULLIF(sqlc.arg(email)::text, ''), $2, $3);
 
 -- name: GetUserByEmailOrPhone :one
 SELECT * FROM users

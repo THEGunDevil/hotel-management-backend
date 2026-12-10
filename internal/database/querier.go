@@ -20,7 +20,7 @@ type Querier interface {
 	CreateOTP(ctx context.Context, arg CreateOTPParams) (EmailVerification, error)
 	CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error)
 	CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, error)
-	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	CreateUser(ctx context.Context, arg CreateUserParams) error
 	DeleteOTPsByUserID(ctx context.Context, userID pgtype.UUID) error
 	DeleteRoom(ctx context.Context, id pgtype.UUID) error
 	DeleteUserByID(ctx context.Context, id pgtype.UUID) error
@@ -30,7 +30,7 @@ type Querier interface {
 	GetOTPHashByUserID(ctx context.Context, userID pgtype.UUID) (GetOTPHashByUserIDRow, error)
 	GetRoomByID(ctx context.Context, id pgtype.UUID) (Room, error)
 	GetSettings(ctx context.Context) (Setting, error)
-	GetUserByEmail(ctx context.Context, email string) (User, error)
+	GetUserByEmail(ctx context.Context, email pgtype.Text) (User, error)
 	GetUserByEmailOrPhone(ctx context.Context, lower string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	GetUserCounts(ctx context.Context) (GetUserCountsRow, error)

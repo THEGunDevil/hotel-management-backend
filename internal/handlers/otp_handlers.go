@@ -103,7 +103,7 @@ func (h *UserHandler) CreateOTP(c *gin.Context) {
 		})
 	}
 
-	user, err := h.DB.GetUserByEmail(ctx, normalizeEmail(req.Email))
+	user, err := h.DB.GetUserByEmail(ctx, pgtype.Text{String: req.Email,Valid: true})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			respond() // unknown email: same answer, nothing sent
@@ -127,7 +127,7 @@ func (h *UserHandler) CreateOTP(c *gin.Context) {
 		}
 	}
 
-	h.sendOTPAsync(user.ID, user.Email)
+	h.sendOTPAsync(user.ID, user.Email.String)
 	respond()
 }
 
@@ -154,7 +154,7 @@ func (h *UserHandler) VerifyOTP(c *gin.Context) {
 		})
 	}
 
-	user, err := h.DB.GetUserByEmail(ctx, normalizeEmail(req.Email))
+	user, err := h.DB.GetUserByEmail(ctx, pgtype.Text{String: req.Email,Valid: true})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			invalid()

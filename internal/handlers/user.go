@@ -1,13 +1,13 @@
 package handlers
 
 import (
-	"errors"
 	"hotel-management-backend/internal/database"
 	"hotel-management-backend/internal/models"
 	"hotel-management-backend/internal/utils"
 	"log"
 	"net/http"
 	"strings"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -29,18 +29,18 @@ func (h *UserHandler) Register(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := VerifyTurnstile(c.Request.Context(), req.TurnstileToken, c.ClientIP()); err != nil {
-		if errors.Is(err, ErrTurnstileUnavailable) {
-			log.Printf("[Turnstile Error] %v | Client IP: %s", err, c.ClientIP())
-			c.JSON(http.StatusServiceUnavailable, gin.H{
-				"error": "Verification is temporarily unavailable. Please try again.",
-			})
-			return
-		}
-		log.Printf("[Registration Failed] Turnstile rejected: %v | Client IP: %s", err, c.ClientIP())
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Verification failed. Please try again."})
-		return
-	}
+	// if err := VerifyTurnstile(c.Request.Context(), req.TurnstileToken, c.ClientIP()); err != nil {
+	// 	if errors.Is(err, ErrTurnstileUnavailable) {
+	// 		log.Printf("[Turnstile Error] %v | Client IP: %s", err, c.ClientIP())
+	// 		c.JSON(http.StatusServiceUnavailable, gin.H{
+	// 			"error": "Verification is temporarily unavailable. Please try again.",
+	// 		})
+	// 		return
+	// 	}
+	// 	log.Printf("[Registration Failed] Turnstile rejected: %v | Client IP: %s", err, c.ClientIP())
+	// 	c.JSON(http.StatusBadRequest, gin.H{"error": "Verification failed. Please try again."})
+	// 	return
+	// }
 	// 2. Hash the password safely using Bcrypt
 	// Use bcrypt.DefaultCost (10) for a secure balance between speed and security
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
@@ -51,9 +51,10 @@ func (h *UserHandler) Register(c *gin.Context) {
 	}
 
 	// 3. Save to Database (Mocking database logic here)
-	user, err := h.DB.CreateUser(c.Request.Context(), database.CreateUserParams{
+	err = h.DB.CreateUser(c.Request.Context(), database.CreateUserParams{
 		UserName:     req.UserName,
 		Email:        req.Email,
+		Phone:        req.Phone,
 		PasswordHash: string(hashedPassword),
 	})
 	if err != nil {
@@ -62,7 +63,7 @@ func (h *UserHandler) Register(c *gin.Context) {
 		return
 	}
 	// 4. Send success response (Never return the hashedPassword back to the client)
-	h.sendOTPAsync(user.ID, user.Email)
+	// h.sendOTPAsync(user.ID, user.Email)
 	c.JSON(http.StatusCreated, gin.H{
 		"message": "User registered successfully",
 	})
@@ -80,7 +81,7 @@ func (h *UserHandler) LogIn(c *gin.Context) {
 	}
 
 	// 2. Verify requested password with Hashed password safely using Bcrypt
-	user, err := h.DB.GetUserByEmail(c.Request.Context(), req.Email)
+	user, err := h.DB.GetUserByEmailOrPhone(c.Request.Context(), req.Identifier)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"error": "Invalid email or password",
@@ -144,15 +145,16 @@ func (h *UserHandler) LogIn(c *gin.Context) {
 
 	http.SetCookie(c.Writer, cookie)
 
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Login successful",
-		"user": models.User{
-			UserName:  user.UserName,
-			Role:      user.Role,
-			Email:     user.Email,
-			AvatarUrl: user.AvatarUrl.String,
-		},
-	})
+c.JSON(http.StatusOK, gin.H{
+    "message": "Login successful",
+    "user": gin.H{
+        "id":        user.ID.String(),
+        "user_name": user.UserName,
+        "email":     user.Email,
+        "phone":     user.Phone,
+        "role":      user.Role,
+    },
+})
 }
 func (h *UserHandler) Refresh(c *gin.Context) {
 	cookie, err := c.Cookie("refresh_token")
@@ -299,7 +301,7 @@ func (h *UserHandler) GetUser(c *gin.Context) {
 		"user": models.User{
 			UserName:  user.UserName,
 			Role:      user.Role,
-			Email:     user.Email,
+			Email:     user.Email.String,
 			AvatarUrl: user.AvatarUrl.String,
 		},
 	})

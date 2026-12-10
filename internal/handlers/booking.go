@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"hotel-management-backend/internal/database"
+	"log"
 	"net/http"
 	"time"
 
@@ -145,10 +147,17 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 
 // GET /api/bookings
 func (h *BookingHandler) GetBookings(c *gin.Context) {
-	ctx := c.Request.Context()
+	fmt.Println("🔥 GET BOOKINGS HANDLER HIT")
+	fmt.Println("Role:", c.GetString("userRole"))
+	fmt.Println("Phone:", c.GetString("userPhone"))
+	log.Printf(
+		"GetBookings | Role: %q | Phone: %q",
+		c.GetString("userRole"),
+		c.GetString("userPhone"),
+	)
 
-	roleVal, _ := c.Get("role")
-	role, _ := roleVal.(string)
+	ctx := c.Request.Context()
+	role := c.GetString("userRole")
 
 	if role == "staff" || role == "admin" {
 		bookings, err := h.DB.ListAllBookings(ctx)
@@ -163,11 +172,7 @@ func (h *BookingHandler) GetBookings(c *gin.Context) {
 		return
 	}
 
-	phoneVal, exists := c.Get("phone")
-	phone, _ := phoneVal.(string)
-	if !exists || phone == "" {
-		phone = c.Query("phone")
-	}
+	phone := c.GetString("userPhone")
 	if phone == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Phone number is required"})
 		return
@@ -181,7 +186,6 @@ func (h *BookingHandler) GetBookings(c *gin.Context) {
 	if bookings == nil {
 		bookings = []database.Booking{}
 	}
-
 	c.JSON(http.StatusOK, bookings)
 }
 
@@ -261,7 +265,7 @@ func (h *BookingHandler) CheckOut(c *gin.Context) {
 
 	checkedOut, err := h.DB.CheckOutBooking(ctx, database.CheckOutBookingParams{
 		ID:        bookingID,
-		Extra: req.Extra,
+		Extra:     req.Extra,
 		ExtraNote: *req.ExtraNote,
 	})
 	if err != nil {

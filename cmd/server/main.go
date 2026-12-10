@@ -102,7 +102,12 @@ func main() {
 	}
 
 	server.setupRoutes()
-
+	for _, route := range r.Routes() {
+		log.Printf("[REGISTERED] %s %s",
+			route.Method,
+			route.Path,
+		)
+	}
 	port := cfg.Port
 	if port == "" {
 		port = "8080"
@@ -122,7 +127,7 @@ func (s *Server) setupRoutes() {
 
 	s.router.GET("", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
-			"message": "Welcome to Padma Riverside Hotel API",
+			"message": "Welcome to Demo Riverside Hotel API",
 		})
 	})
 	s.router.GET("/health", func(c *gin.Context) {
@@ -137,14 +142,14 @@ func (s *Server) setupRoutes() {
 		auth.POST("/register", userHandler.Register)
 		auth.POST("/login", userHandler.LogIn)
 		auth.POST("/refresh", userHandler.Refresh)
-		auth.POST("/logout", middleware.AuthMiddleware(s.jwt), userHandler.LogOut)
+		auth.POST("/logout", userHandler.LogOut)
 	}
 
 	users := s.router.Group("/user")
 	{
-		users.GET("/me", middleware.AuthMiddleware(s.jwt), userHandler.GetUser)
-		users.POST("/avatar", middleware.AuthMiddleware(s.jwt), userHandler.CreateAvatar)
-		users.DELETE("/avatar", middleware.AuthMiddleware(s.jwt), userHandler.DeleteAvatar)
+		users.GET("/me", middleware.AuthMiddleware(s.jwt, s.dbQueries), userHandler.GetUser)
+		users.POST("/avatar", middleware.AuthMiddleware(s.jwt, s.dbQueries), userHandler.CreateAvatar)
+		users.DELETE("/avatar", middleware.AuthMiddleware(s.jwt, s.dbQueries), userHandler.DeleteAvatar)
 	}
 
 	otp := s.router.Group("/otp")
@@ -155,7 +160,7 @@ func (s *Server) setupRoutes() {
 
 	admin := s.router.Group(
 		"/admin",
-		middleware.AuthMiddleware(s.jwt),
+		middleware.AuthMiddleware(s.jwt, s.dbQueries),
 		middleware.RequireRole("admin"),
 	)
 	{
@@ -167,7 +172,7 @@ func (s *Server) setupRoutes() {
 		admin.DELETE("/users/:id", userHandler.DeleteUser)
 	}
 
-	api := s.router.Group("/api")
+	api := s.router.Group("")
 
 	// Public room & settings read routes
 	api.GET("/rooms", s.roomHandler.GetRooms)
@@ -179,29 +184,23 @@ func (s *Server) setupRoutes() {
 
 	// Protected routes
 	protected := api.Group("")
-	protected.Use(middleware.AuthMiddleware(s.jwt))
+	protected.Use(middleware.AuthMiddleware(s.jwt, s.dbQueries))
 	{
-		// Bookings (handler checks staff vs guest ownership)
 		protected.GET("/bookings", s.bookingHandler.GetBookings)
 
-		// Staff & Admin routes
 		staff := protected.Group("")
 		staff.Use(middleware.RequireRole("staff", "admin"))
 		{
 			staff.POST("/rooms", s.roomHandler.CreateRoom)
 			staff.PUT("/rooms/:id", s.roomHandler.UpdateRoom)
 			staff.DELETE("/rooms/:id", s.roomHandler.DeleteRoom)
-
 			staff.PATCH("/bookings/:id/status", s.bookingHandler.SetBookingStatus)
 			staff.POST("/bookings/:id/check-out", s.bookingHandler.CheckOut)
 			staff.POST("/bookings/:id/payments", s.paymentHandler.AddPayment)
-
 			staff.GET("/payments", s.paymentHandler.GetPayments)
-
 			staff.GET("/guests", s.guestHandler.GetGuests)
 			staff.POST("/guests", s.guestHandler.CreateGuest)
 			staff.PUT("/guests/:id", s.guestHandler.UpdateGuest)
-
 			staff.PUT("/settings", s.settingHandler.UpdateSettings)
 			staff.GET("/activities", s.activityHandler.GetActivities)
 		}

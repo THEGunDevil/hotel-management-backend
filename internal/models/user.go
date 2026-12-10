@@ -5,15 +5,17 @@ import (
 
 	"github.com/google/uuid"
 )
+
 type RegistrationRequest struct {
-	UserName       string `json:"user_name" binding:"required"`
-	Email          string `json:"email" binding:"required,email"`
-	Password       string `json:"password" binding:"required,min=8,max=72"`
-	TurnstileToken string `json:"turnstile_token" binding:"required"`
+	UserName string `json:"user_name" binding:"required"`
+	Phone    string `json:"phone" binding:"required"`
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required,min=8,max=72"`
+	// TurnstileToken string `json:"turnstile_token" binding:"required"`
 }
 type LogInRequest struct {
-	Email    string `json:"email" binding:"required,email,max=254"`
-	Password string `json:"password" binding:"required,min=8,max=12"`
+    Identifier string `json:"identifier" binding:"required,max=254"`
+    Password   string `json:"password" binding:"required,min=8,max=72"`
 }
 type User struct {
 	ID           uuid.UUID ` json:"_"`
@@ -27,8 +29,6 @@ type User struct {
 	IsBanned     bool      `json:"-"`
 	CreatedAt    time.Time `json:"created_at"`
 }
-
-
 
 type Room struct {
 	ID          string `json:"id"`
@@ -60,8 +60,8 @@ type Booking struct {
 	Total         int     `json:"total"`
 	Extra         int     `json:"extra"`
 	ExtraNote     string  `json:"extraNote,omitempty"`
-	Status        string  `json:"status"`        // "Pending" | "Confirmed" | "Checked-in" | "Checked-out" | "Cancelled"
-	PaymentPlan   string  `json:"paymentPlan"`   // "Advance deposit" | "Pay at hotel"
+	Status        string  `json:"status"`      // "Pending" | "Confirmed" | "Checked-in" | "Checked-out" | "Cancelled"
+	PaymentPlan   string  `json:"paymentPlan"` // "Advance deposit" | "Pay at hotel"
 	DepositMethod *string `json:"depositMethod,omitempty"`
 	CreatedAt     string  `json:"createdAt,omitempty"`
 }

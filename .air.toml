@@ -1,16 +1,13 @@
-#:schema https://json.schemastore.org/any.json
-
-env_files = []
 root = "."
 testdata_dir = "testdata"
 tmp_dir = "tmp"
 
 [build]
   args_bin = []
-  bin = "./tmp/main.exe"
-  cmd = "go build -o ./tmp/main.exe ./cmd/server"
-  delay = 1000
+  cmd = "go build -o ./tmp/main ./cmd/server"
   entrypoint = ["./tmp/main"]
+
+  delay = 1000
   exclude_dir = ["assets", "tmp", "vendor", "testdata"]
   exclude_file = []
   exclude_regex = ["_test.go"]
@@ -30,13 +27,12 @@ tmp_dir = "tmp"
   rerun = false
   rerun_delay = 500
   send_interrupt = false
-  stop_on_error = false
+  stop_on_error = true
 
   [build.windows]
     args_bin = []
-    bin = "tmp\\main.exe"
-    cmd = "go build -o ./tmp/main.exe ."
-    entrypoint = ["tmp\\main.exe"]
+    cmd = "go build -o ./tmp/main.exe ./cmd/server"
+    entrypoint = ["./tmp/main.exe"]
     full_bin = ""
     post_cmd = []
     pre_cmd = []
@@ -52,7 +48,7 @@ tmp_dir = "tmp"
 [log]
   main_only = false
   silent = false
-  time = false
+  time = true
 
 [misc]
   clean_on_exit = false

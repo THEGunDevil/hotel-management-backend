@@ -70,7 +70,7 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 		it := item{
 			ID:        uuid.UUID(r.ID.Bytes).String(),
 			UserName:  r.UserName,
-			Email:     r.Email,
+			Email:     r.Email.String,
 			Role:      r.Role,
 			IsBanned:  r.IsBanned,
 			CreatedAt: r.CreatedAt.Time.Format("2006-01-02T15:04:05Z07:00"),

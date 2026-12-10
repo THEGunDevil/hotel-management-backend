@@ -28,10 +28,9 @@ func (q *Queries) BanUserByID(ctx context.Context, arg BanUserByIDParams) error 
 	return err
 }
 
-const createUser = `-- name: CreateUser :one
+const createUser = `-- name: CreateUser :exec
 INSERT INTO users (user_name, email, phone, password_hash)
 VALUES ($1, NULLIF($4::text, ''), $2, $3)
-RETURNING id, user_name, email, phone, avatar_url, password_hash, role, is_banned, token_version, created_at, updated_at, ban_reason
 `
 
 type CreateUserParams struct {
@@ -41,29 +40,14 @@ type CreateUserParams struct {
 	Email        string `json:"email"`
 }
 
-func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
-	row := q.db.QueryRow(ctx, createUser,
+func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
+	_, err := q.db.Exec(ctx, createUser,
 		arg.UserName,
 		arg.Phone,
 		arg.PasswordHash,
 		arg.Email,
 	)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.UserName,
-		&i.Email,
-		&i.Phone,
-		&i.AvatarUrl,
-		&i.PasswordHash,
-		&i.Role,
-		&i.IsBanned,
-		&i.TokenVersion,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.BanReason,
-	)
-	return i, err
+	return err
 }
 
 const deleteUserByID = `-- name: DeleteUserByID :exec
@@ -76,11 +60,11 @@ func (q *Queries) DeleteUserByID(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, user_name, email, phone, avatar_url, password_hash, role, is_banned, token_version, created_at, updated_at, ban_reason FROM users
+SELECT id, user_name, email, phone, avatar_url, password_hash, role, is_banned, ban_reason, token_version, created_at, updated_at FROM users
 WHERE email = $1 LIMIT 1
 `
 
-func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
+func (q *Queries) GetUserByEmail(ctx context.Context, email pgtype.Text) (User, error) {
 	row := q.db.QueryRow(ctx, getUserByEmail, email)
 	var i User
 	err := row.Scan(
@@ -92,16 +76,16 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.PasswordHash,
 		&i.Role,
 		&i.IsBanned,
+		&i.BanReason,
 		&i.TokenVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.BanReason,
 	)
 	return i, err
 }
 
 const getUserByEmailOrPhone = `-- name: GetUserByEmailOrPhone :one
-SELECT id, user_name, email, phone, avatar_url, password_hash, role, is_banned, token_version, created_at, updated_at, ban_reason FROM users
+SELECT id, user_name, email, phone, avatar_url, password_hash, role, is_banned, ban_reason, token_version, created_at, updated_at FROM users
 WHERE LOWER(email) = LOWER($1) OR phone = $1
 LIMIT 1
 `
@@ -118,16 +102,16 @@ func (q *Queries) GetUserByEmailOrPhone(ctx context.Context, lower string) (User
 		&i.PasswordHash,
 		&i.Role,
 		&i.IsBanned,
+		&i.BanReason,
 		&i.TokenVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.BanReason,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, user_name, email, phone, avatar_url, password_hash, role, is_banned, token_version, created_at, updated_at, ban_reason FROM users
+SELECT id, user_name, email, phone, avatar_url, password_hash, role, is_banned, ban_reason, token_version, created_at, updated_at FROM users
 WHERE ID = $1 LIMIT 1
 `
 
@@ -143,10 +127,10 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.PasswordHash,
 		&i.Role,
 		&i.IsBanned,
+		&i.BanReason,
 		&i.TokenVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.BanReason,
 	)
 	return i, err
 }
@@ -229,7 +213,7 @@ type ListUsersParams struct {
 type ListUsersRow struct {
 	ID        pgtype.UUID        `json:"id"`
 	UserName  string             `json:"user_name"`
-	Email     string             `json:"email"`
+	Email     pgtype.Text        `json:"email"`
 	AvatarUrl pgtype.Text        `json:"avatar_url"`
 	Role      string             `json:"role"`
 	IsBanned  bool               `json:"is_banned"`

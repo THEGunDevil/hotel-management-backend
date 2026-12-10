@@ -72,7 +72,7 @@ type GetOTPHashByUserIDRow struct {
 	OtpHash   string             `json:"otp_hash"`
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 	Attempts  int32              `json:"attempts"`
-	Email     string             `json:"email"`
+	Email     pgtype.Text        `json:"email"`
 }
 
 func (q *Queries) GetOTPHashByUserID(ctx context.Context, userID pgtype.UUID) (GetOTPHashByUserIDRow, error) {
