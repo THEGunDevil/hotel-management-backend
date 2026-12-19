@@ -1,0 +1,11 @@
+D	internal/repositories/migrations/20261107110731_users.sql
+D	internal/repositories/migrations/20261111201632_rooms.sql
+D	internal/repositories/migrations/20261111201650_guests.sql
+D	internal/repositories/migrations/20261205075803_booking.sql
+D	internal/repositories/migrations/20261205080834_create_email_verifications_table.sql
+D	internal/repositories/migrations/20261207200623_payments.sql
+D	internal/repositories/migrations/20261209062310_settings.sql
+D	internal/repositories/migrations/20261209062409_activities.sql
+D	internal/repositories/migrations/20261210194945_alter_bookings_table.sql
+D	internal/repositories/migrations/20261215175856_alter_bookings_table.sql
+M	tmp/main.exe

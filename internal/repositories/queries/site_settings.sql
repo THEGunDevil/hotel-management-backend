@@ -1,0 +1,27 @@
+-- name: GetSettings :one
+SELECT * FROM settings WHERE id = 1;
+
+-- name: UpdateSettings :one
+UPDATE settings
+SET hotel_name      = $1,
+    phone           = $2,
+    whatsapp        = $3,
+    email           = $4,
+    address         = $5,
+    map_url         = $6,
+    check_in_time   = $7,
+    check_out_time  = $8,
+    policies        = $9,
+    footer_text     = $10,
+    hero_title      = $11,
+    hero_subtitle   = $12,
+    tagline         = $13,
+    location_label  = $14,
+    facebook_url    = $15,
+    instagram_url   = $16,
+    admin_name      = $17,
+    admin_email     = $18,
+    deposit_percent = $19,
+    updated_at      = NOW()
+WHERE id = 1
+RETURNING *;

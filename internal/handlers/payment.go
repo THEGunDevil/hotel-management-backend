@@ -1,0 +1,145 @@
+package handlers
+
+import (
+	"errors"
+	"fmt"
+	"hotel-management-backend/internal/database"
+	"log"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type PaymentHandler struct {
+	DB   *database.Queries
+	Pool *pgxpool.Pool
+}
+
+func NewPaymentHandler(db *database.Queries, pool *pgxpool.Pool) *PaymentHandler {
+	return &PaymentHandler{DB: db, Pool: pool}
+}
+
+type AddPaymentRequest struct {
+	Amount int32   `json:"amount" binding:"required,gt=0"`
+	Method string  `json:"method" binding:"required"`
+	Kind   *string `json:"kind"`
+	TrxID  string  `json:"trx_id"`
+	Status string  `json:"status"`
+}
+
+// GET /api/payments (staff and admin)
+func (h *PaymentHandler) GetPayments(c *gin.Context) {
+	payments, err := h.DB.ListPaymentsWithDetails(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch payments"})
+		return
+	}
+	if payments == nil {
+		payments = []database.ListPaymentsWithDetailsRow{}
+	}
+	c.JSON(http.StatusOK, payments)
+}
+
+// POST /api/bookings/:id/payments (staff and admin)
+func (h *PaymentHandler) AddPayment(c *gin.Context) {
+	bookingID, ok := parseUUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	var req AddPaymentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badRequest(c, "Enter an amount and payment method.")
+		return
+	}
+	if !allowedPaymentMethods[req.Method] {
+		badRequest(c, "Method must be Cash, Card, bKash, Nagad or Bank.")
+		return
+	}
+	trx := strings.TrimSpace(req.TrxID)
+	if len(trx) > 64 {
+		badRequest(c, "TrxID must be under 64 characters.")
+		return
+	}
+	status := strings.TrimSpace(req.Status)
+	if status == "" {
+		status = "Verified"
+	}
+	if status != "Verified" && status != "Pending" {
+		badRequest(c, "Payment status must be Verified or Pending.")
+		return
+	}
+
+	ctx := c.Request.Context()
+	booking, err := h.DB.GetBookingByID(ctx, bookingID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Booking not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch booking"})
+		return
+	}
+	if booking.Status == BookingStatusCancelled {
+		c.JSON(http.StatusConflict, gin.H{"error": "Cannot add a payment to a cancelled booking."})
+		return
+	}
+
+	totalPaid, err := h.DB.SumPaidForBooking(ctx, bookingID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to calculate paid amount"})
+		return
+	}
+	totalDue := booking.Total + booking.Extra
+	remaining := totalDue - totalPaid
+	if req.Amount > remaining {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":            "Payment amount exceeds remaining balance",
+			"remainingBalance": remaining,
+		})
+		return
+	}
+
+	kind := "Balance"
+	if totalPaid == 0 {
+		kind = "Deposit"
+	}
+	if req.Kind != nil && *req.Kind != "" {
+		switch *req.Kind {
+		case "Payment", "Deposit", "Balance", "Extra":
+			kind = *req.Kind
+		case "Advance deposit":
+			kind = "Deposit"
+		default:
+			badRequest(c, "Invalid payment kind.")
+			return
+		}
+	}
+
+	payment, err := h.DB.CreatePaymentFull(ctx, database.CreatePaymentFullParams{
+		BookingID:  bookingID,
+		Amount:     req.Amount,
+		Method:     req.Method,
+		Kind:       kind,
+		TrxID:      trx,
+		Status:     status,
+		RecordedBy: staffActorID(c),
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			c.JSON(http.StatusConflict, gin.H{"error": "This TrxID is already recorded."})
+			return
+		}
+		log.Printf("[Payment] create: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to record payment"})
+		return
+	}
+	logAudit(c, h.DB, "payment.create", "booking", uuidString(bookingID),
+		fmt.Sprintf("Recorded %s payment ৳%d by %s for %s (%s)", kind, req.Amount, req.Method, booking.UserName, status),
+		map[string]any{"amount": req.Amount, "method": req.Method, "trx_id": trx, "status": status})
+	c.JSON(http.StatusCreated, payment)
+}
