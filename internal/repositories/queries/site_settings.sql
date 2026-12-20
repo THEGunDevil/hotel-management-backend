@@ -20,8 +20,23 @@ SET hotel_name      = $1,
     facebook_url    = $15,
     instagram_url   = $16,
     admin_name      = $17,
-    admin_email     = $18,
-    deposit_percent = $19,
-    updated_at      = NOW()
+    admin_email                = $18,
+    deposit_percent            = $19,
+    deposit_enabled            = $20,
+    phone_verification_enabled = $21,
+    sms_sender_id              = $22,
+    updated_at                 = NOW()
 WHERE id = 1
 RETURNING *;
+
+-- name: SetSmsDeliveryError :exec
+UPDATE settings
+SET sms_last_error    = $1,
+    sms_last_error_at = NOW()
+WHERE id = 1;
+
+-- name: ClearSmsDeliveryError :exec
+UPDATE settings
+SET sms_last_error    = '',
+    sms_last_error_at = NULL
+WHERE id = 1;

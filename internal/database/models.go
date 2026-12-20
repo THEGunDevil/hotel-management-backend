@@ -73,6 +73,15 @@ type GuestProfile struct {
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }
 
+type NightAudit struct {
+	ID           int64              `json:"id"`
+	BusinessDate pgtype.Date        `json:"business_date"`
+	RunBy        pgtype.UUID        `json:"run_by"`
+	RunAt        pgtype.Timestamptz `json:"run_at"`
+	NoShowCount  int32              `json:"no_show_count"`
+	Summary      []byte             `json:"summary"`
+}
+
 type OtpVerification struct {
 	ID               pgtype.UUID        `json:"id"`
 	UserID           pgtype.UUID        `json:"user_id"`
@@ -112,28 +121,33 @@ type Room struct {
 }
 
 type Setting struct {
-	ID             int32              `json:"id"`
-	HotelName      string             `json:"hotel_name"`
-	Phone          string             `json:"phone"`
-	Email          string             `json:"email"`
-	Address        string             `json:"address"`
-	Currency       string             `json:"currency"`
-	AdminName      string             `json:"admin_name"`
-	AdminEmail     string             `json:"admin_email"`
-	DepositPercent int32              `json:"deposit_percent"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
-	Whatsapp       string             `json:"whatsapp"`
-	MapUrl         string             `json:"map_url"`
-	CheckInTime    string             `json:"check_in_time"`
-	CheckOutTime   string             `json:"check_out_time"`
-	Policies       string             `json:"policies"`
-	FooterText     string             `json:"footer_text"`
-	HeroTitle      string             `json:"hero_title"`
-	HeroSubtitle   string             `json:"hero_subtitle"`
-	Tagline        string             `json:"tagline"`
-	LocationLabel  string             `json:"location_label"`
-	FacebookUrl    string             `json:"facebook_url"`
-	InstagramUrl   string             `json:"instagram_url"`
+	ID                       int32              `json:"id"`
+	HotelName                string             `json:"hotel_name"`
+	Phone                    string             `json:"phone"`
+	Email                    string             `json:"email"`
+	Address                  string             `json:"address"`
+	Currency                 string             `json:"currency"`
+	AdminName                string             `json:"admin_name"`
+	AdminEmail               string             `json:"admin_email"`
+	DepositPercent           int32              `json:"deposit_percent"`
+	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
+	Whatsapp                 string             `json:"whatsapp"`
+	MapUrl                   string             `json:"map_url"`
+	CheckInTime              string             `json:"check_in_time"`
+	CheckOutTime             string             `json:"check_out_time"`
+	Policies                 string             `json:"policies"`
+	FooterText               string             `json:"footer_text"`
+	HeroTitle                string             `json:"hero_title"`
+	HeroSubtitle             string             `json:"hero_subtitle"`
+	Tagline                  string             `json:"tagline"`
+	LocationLabel            string             `json:"location_label"`
+	FacebookUrl              string             `json:"facebook_url"`
+	InstagramUrl             string             `json:"instagram_url"`
+	DepositEnabled           bool               `json:"deposit_enabled"`
+	PhoneVerificationEnabled bool               `json:"phone_verification_enabled"`
+	SmsSenderID              string             `json:"sms_sender_id"`
+	SmsLastError             string             `json:"sms_last_error"`
+	SmsLastErrorAt           pgtype.Timestamptz `json:"sms_last_error_at"`
 }
 
 type User struct {

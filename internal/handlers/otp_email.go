@@ -147,12 +147,6 @@ func hotelName() string {
 	return "Hotel"
 }
 
-// phoneVerificationSMS reports whether phone verification uses SMS.
-// Default is off (paused until an SMS provider is paid for).
-func phoneVerificationSMS() bool {
-	return strings.EqualFold(env("PHONE_VERIFICATION"), "sms")
-}
-
 // SendVerificationEmail emails the 6-digit code through MailerSend.
 //
 // Env vars:

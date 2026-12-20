@@ -17,6 +17,7 @@ type Querier interface {
 	CheckOutBooking(ctx context.Context, arg CheckOutBookingParams) (Booking, error)
 	CheckOutBookingWithTotal(ctx context.Context, arg CheckOutBookingWithTotalParams) (Booking, error)
 	ClearRoomImage(ctx context.Context, id pgtype.UUID) (Room, error)
+	ClearSmsDeliveryError(ctx context.Context) error
 	CompleteBookingRow(ctx context.Context, arg CompleteBookingRowParams) (Booking, error)
 	ConfirmBookingRow(ctx context.Context, id pgtype.UUID) (Booking, error)
 	CountActiveBookingsForRoom(ctx context.Context, roomID pgtype.UUID) (int64, error)
@@ -25,6 +26,7 @@ type Querier interface {
 	CountAuditLogs(ctx context.Context, arg CountAuditLogsParams) (int64, error)
 	CountBookingsForUser(ctx context.Context, arg CountBookingsForUserParams) (int64, error)
 	CountGuestCRM(ctx context.Context, arg CountGuestCRMParams) (int64, error)
+	CountNightAudits(ctx context.Context) (int64, error)
 	CreateBooking(ctx context.Context, arg CreateBookingParams) (Booking, error)
 	CreateBookingOTP(ctx context.Context, arg CreateBookingOTPParams) (OtpVerification, error)
 	CreateEmailOTP(ctx context.Context, arg CreateEmailOTPParams) (OtpVerification, error)
@@ -47,6 +49,7 @@ type Querier interface {
 	GetGuestByID(ctx context.Context, id pgtype.UUID) (Guest, error)
 	GetGuestByPhone(ctx context.Context, phone string) (Guest, error)
 	GetGuestProfileByPhone(ctx context.Context, phone string) (GuestProfile, error)
+	GetNightAuditByDate(ctx context.Context, businessDate pgtype.Date) (NightAudit, error)
 	GetOTPHashByUserID(ctx context.Context, userID pgtype.UUID) (GetOTPHashByUserIDRow, error)
 	GetPaymentByID(ctx context.Context, id pgtype.UUID) (Payment, error)
 	GetRoomByID(ctx context.Context, id pgtype.UUID) (Room, error)
@@ -64,6 +67,7 @@ type Querier interface {
 	IncrementOTPAttempts(ctx context.Context, arg IncrementOTPAttemptsParams) (int32, error)
 	IncrementTokenVersion(ctx context.Context, id pgtype.UUID) (int32, error)
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
+	InsertNightAudit(ctx context.Context, arg InsertNightAuditParams) (NightAudit, error)
 	ListAdminBookingsForUser(ctx context.Context, arg ListAdminBookingsForUserParams) ([]ListAdminBookingsForUserRow, error)
 	ListAdminUsers(ctx context.Context, arg ListAdminUsersParams) ([]ListAdminUsersRow, error)
 	ListAllBookings(ctx context.Context) ([]Booking, error)
@@ -74,6 +78,7 @@ type Querier interface {
 	ListCalendarBookings(ctx context.Context, arg ListCalendarBookingsParams) ([]ListCalendarBookingsRow, error)
 	ListGuestCRM(ctx context.Context, arg ListGuestCRMParams) ([]ListGuestCRMRow, error)
 	ListGuests(ctx context.Context) ([]Guest, error)
+	ListNightAudits(ctx context.Context, arg ListNightAuditsParams) ([]NightAudit, error)
 	ListPayments(ctx context.Context) ([]Payment, error)
 	ListPaymentsByBookingID(ctx context.Context, bookingID pgtype.UUID) ([]Payment, error)
 	ListPaymentsWithDetails(ctx context.Context) ([]ListPaymentsWithDetailsRow, error)
@@ -84,11 +89,15 @@ type Querier interface {
 	LockRoomForUpdate(ctx context.Context, id pgtype.UUID) (Room, error)
 	LogActivity(ctx context.Context, message string) error
 	LookupUsers(ctx context.Context, search string) ([]LookupUsersRow, error)
+	MarkBookingNoShowRow(ctx context.Context, id pgtype.UUID) (Booking, error)
 	MarkBookingPhoneVerified(ctx context.Context, id pgtype.UUID) error
+	MarkNoShowsForDate(ctx context.Context, businessDate pgtype.Date) ([]MarkNoShowsForDateRow, error)
 	MarkUserEmailVerified(ctx context.Context, id pgtype.UUID) error
+	NightAuditCounts(ctx context.Context, businessDate pgtype.Date) (NightAuditCountsRow, error)
 	RevenueByDay(ctx context.Context) ([]RevenueByDayRow, error)
 	RoomHasOverlap(ctx context.Context, arg RoomHasOverlapParams) (bool, error)
 	SetRoomImage(ctx context.Context, arg SetRoomImageParams) (Room, error)
+	SetSmsDeliveryError(ctx context.Context, smsLastError string) error
 	SetUserEmailVerified(ctx context.Context, id pgtype.UUID) (SetUserEmailVerifiedRow, error)
 	SetUserPhoneVerified(ctx context.Context, id pgtype.UUID) (SetUserPhoneVerifiedRow, error)
 	SumPaidForBooking(ctx context.Context, bookingID pgtype.UUID) (int32, error)

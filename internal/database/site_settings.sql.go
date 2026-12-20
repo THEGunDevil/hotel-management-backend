@@ -9,8 +9,20 @@ import (
 	"context"
 )
 
+const clearSmsDeliveryError = `-- name: ClearSmsDeliveryError :exec
+UPDATE settings
+SET sms_last_error    = '',
+    sms_last_error_at = NULL
+WHERE id = 1
+`
+
+func (q *Queries) ClearSmsDeliveryError(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearSmsDeliveryError)
+	return err
+}
+
 const getSettings = `-- name: GetSettings :one
-SELECT id, hotel_name, phone, email, address, currency, admin_name, admin_email, deposit_percent, updated_at, whatsapp, map_url, check_in_time, check_out_time, policies, footer_text, hero_title, hero_subtitle, tagline, location_label, facebook_url, instagram_url FROM settings WHERE id = 1
+SELECT id, hotel_name, phone, email, address, currency, admin_name, admin_email, deposit_percent, updated_at, whatsapp, map_url, check_in_time, check_out_time, policies, footer_text, hero_title, hero_subtitle, tagline, location_label, facebook_url, instagram_url, deposit_enabled, phone_verification_enabled, sms_sender_id, sms_last_error, sms_last_error_at FROM settings WHERE id = 1
 `
 
 func (q *Queries) GetSettings(ctx context.Context) (Setting, error) {
@@ -39,8 +51,25 @@ func (q *Queries) GetSettings(ctx context.Context) (Setting, error) {
 		&i.LocationLabel,
 		&i.FacebookUrl,
 		&i.InstagramUrl,
+		&i.DepositEnabled,
+		&i.PhoneVerificationEnabled,
+		&i.SmsSenderID,
+		&i.SmsLastError,
+		&i.SmsLastErrorAt,
 	)
 	return i, err
+}
+
+const setSmsDeliveryError = `-- name: SetSmsDeliveryError :exec
+UPDATE settings
+SET sms_last_error    = $1,
+    sms_last_error_at = NOW()
+WHERE id = 1
+`
+
+func (q *Queries) SetSmsDeliveryError(ctx context.Context, smsLastError string) error {
+	_, err := q.db.Exec(ctx, setSmsDeliveryError, smsLastError)
+	return err
 }
 
 const updateSettings = `-- name: UpdateSettings :one
@@ -62,33 +91,39 @@ SET hotel_name      = $1,
     facebook_url    = $15,
     instagram_url   = $16,
     admin_name      = $17,
-    admin_email     = $18,
-    deposit_percent = $19,
-    updated_at      = NOW()
+    admin_email                = $18,
+    deposit_percent            = $19,
+    deposit_enabled            = $20,
+    phone_verification_enabled = $21,
+    sms_sender_id              = $22,
+    updated_at                 = NOW()
 WHERE id = 1
-RETURNING id, hotel_name, phone, email, address, currency, admin_name, admin_email, deposit_percent, updated_at, whatsapp, map_url, check_in_time, check_out_time, policies, footer_text, hero_title, hero_subtitle, tagline, location_label, facebook_url, instagram_url
+RETURNING id, hotel_name, phone, email, address, currency, admin_name, admin_email, deposit_percent, updated_at, whatsapp, map_url, check_in_time, check_out_time, policies, footer_text, hero_title, hero_subtitle, tagline, location_label, facebook_url, instagram_url, deposit_enabled, phone_verification_enabled, sms_sender_id, sms_last_error, sms_last_error_at
 `
 
 type UpdateSettingsParams struct {
-	HotelName      string `json:"hotel_name"`
-	Phone          string `json:"phone"`
-	Whatsapp       string `json:"whatsapp"`
-	Email          string `json:"email"`
-	Address        string `json:"address"`
-	MapUrl         string `json:"map_url"`
-	CheckInTime    string `json:"check_in_time"`
-	CheckOutTime   string `json:"check_out_time"`
-	Policies       string `json:"policies"`
-	FooterText     string `json:"footer_text"`
-	HeroTitle      string `json:"hero_title"`
-	HeroSubtitle   string `json:"hero_subtitle"`
-	Tagline        string `json:"tagline"`
-	LocationLabel  string `json:"location_label"`
-	FacebookUrl    string `json:"facebook_url"`
-	InstagramUrl   string `json:"instagram_url"`
-	AdminName      string `json:"admin_name"`
-	AdminEmail     string `json:"admin_email"`
-	DepositPercent int32  `json:"deposit_percent"`
+	HotelName                string `json:"hotel_name"`
+	Phone                    string `json:"phone"`
+	Whatsapp                 string `json:"whatsapp"`
+	Email                    string `json:"email"`
+	Address                  string `json:"address"`
+	MapUrl                   string `json:"map_url"`
+	CheckInTime              string `json:"check_in_time"`
+	CheckOutTime             string `json:"check_out_time"`
+	Policies                 string `json:"policies"`
+	FooterText               string `json:"footer_text"`
+	HeroTitle                string `json:"hero_title"`
+	HeroSubtitle             string `json:"hero_subtitle"`
+	Tagline                  string `json:"tagline"`
+	LocationLabel            string `json:"location_label"`
+	FacebookUrl              string `json:"facebook_url"`
+	InstagramUrl             string `json:"instagram_url"`
+	AdminName                string `json:"admin_name"`
+	AdminEmail               string `json:"admin_email"`
+	DepositPercent           int32  `json:"deposit_percent"`
+	DepositEnabled           bool   `json:"deposit_enabled"`
+	PhoneVerificationEnabled bool   `json:"phone_verification_enabled"`
+	SmsSenderID              string `json:"sms_sender_id"`
 }
 
 func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) (Setting, error) {
@@ -112,6 +147,9 @@ func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) 
 		arg.AdminName,
 		arg.AdminEmail,
 		arg.DepositPercent,
+		arg.DepositEnabled,
+		arg.PhoneVerificationEnabled,
+		arg.SmsSenderID,
 	)
 	var i Setting
 	err := row.Scan(
@@ -137,6 +175,11 @@ func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) 
 		&i.LocationLabel,
 		&i.FacebookUrl,
 		&i.InstagramUrl,
+		&i.DepositEnabled,
+		&i.PhoneVerificationEnabled,
+		&i.SmsSenderID,
+		&i.SmsLastError,
+		&i.SmsLastErrorAt,
 	)
 	return i, err
 }

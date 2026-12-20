@@ -29,19 +29,21 @@ import (
 //	Checked-in           -> room becomes Occupied (room must be Available first)
 //	Completed (check-out)-> room becomes Available
 const (
-	BookingStatusPending    = "Pending"
-	BookingStatusConfirmed  = "Confirmed"
-	BookingStatusCheckedIn  = "Checked-in"
-	BookingStatusCompleted  = "Completed"
-	BookingStatusCancelled  = "Cancelled"
+	BookingStatusPending   = "Pending"
+	BookingStatusConfirmed = "Confirmed"
+	BookingStatusCheckedIn = "Checked-in"
+	BookingStatusCompleted = "Completed"
+	BookingStatusCancelled = "Cancelled"
+	BookingStatusNoShow    = "No-show"
 )
 
 var bookingTransitions = map[string][]string{
 	BookingStatusPending:   {BookingStatusConfirmed, BookingStatusCancelled},
-	BookingStatusConfirmed: {BookingStatusCheckedIn, BookingStatusCancelled},
+	BookingStatusConfirmed: {BookingStatusCheckedIn, BookingStatusCancelled, BookingStatusNoShow},
 	BookingStatusCheckedIn: {BookingStatusCompleted},
 	BookingStatusCompleted: {},
 	BookingStatusCancelled: {},
+	BookingStatusNoShow:    {},
 }
 
 // NormalizeBookingStatus accepts the old "Checked-out" name and maps it to
@@ -132,6 +134,8 @@ func (h *BookingHandler) transitionBooking(ctx context.Context, bookingID pgtype
 		updated, err = q.ConfirmBookingRow(ctx, bookingID)
 	case BookingStatusCancelled:
 		updated, err = q.CancelBookingRow(ctx, bookingID)
+	case BookingStatusNoShow:
+		updated, err = q.MarkBookingNoShowRow(ctx, bookingID)
 	case BookingStatusCheckedIn:
 		updated, err = q.CheckInBookingRow(ctx, database.CheckInBookingRowParams{
 			ID:          bookingID,

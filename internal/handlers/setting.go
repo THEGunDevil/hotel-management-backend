@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -38,9 +39,12 @@ type UpdateSettingsRequest struct {
 	LocationLabel  string `json:"location_label"`
 	FacebookURL    string `json:"facebook_url"`
 	InstagramURL   string `json:"instagram_url"`
-	AdminName      string `json:"admin_name"`
-	AdminEmail     string `json:"admin_email"`
-	DepositPercent int32  `json:"deposit_percent"`
+	AdminName                string `json:"admin_name"`
+	AdminEmail               string `json:"admin_email"`
+	DepositPercent           int32  `json:"deposit_percent"`
+	DepositEnabled           *bool  `json:"deposit_enabled"`
+	PhoneVerificationEnabled *bool  `json:"phone_verification_enabled"`
+	SmsSenderID              string `json:"sms_sender_id"`
 }
 
 // PublicSettings is the read-only subset shown on the public website.
@@ -62,8 +66,10 @@ type PublicSettings struct {
 	LocationLabel  string   `json:"location_label"`
 	FacebookURL    string   `json:"facebook_url"`
 	InstagramURL   string   `json:"instagram_url"`
-	Currency       string   `json:"currency"`
-	DepositPercent int32    `json:"deposit_percent"`
+	Currency                 string   `json:"currency"`
+	DepositPercent           int32    `json:"deposit_percent"`
+	DepositEnabled           bool     `json:"deposit_enabled"`
+	PhoneVerificationEnabled bool     `json:"phone_verification_enabled"`
 }
 
 func publicSettingsFrom(s database.Setting) PublicSettings {
@@ -90,8 +96,10 @@ func publicSettingsFrom(s database.Setting) PublicSettings {
 		LocationLabel:  s.LocationLabel,
 		FacebookURL:    s.FacebookUrl,
 		InstagramURL:   s.InstagramUrl,
-		Currency:       s.Currency,
-		DepositPercent: s.DepositPercent,
+		Currency:                 s.Currency,
+		DepositPercent:           s.DepositPercent,
+		DepositEnabled:           s.DepositEnabled,
+		PhoneVerificationEnabled: s.PhoneVerificationEnabled,
 	}
 }
 
@@ -111,6 +119,12 @@ func (h *SettingHandler) GetPublicSettings(c *gin.Context) {
 	c.JSON(http.StatusOK, publicSettingsFrom(settings))
 }
 
+type adminSettingsResponse struct {
+	database.Setting
+	SmsSenderFallback bool   `json:"sms_sender_fallback"`
+	SmsLastErrorAt    string `json:"sms_last_error_at,omitempty"`
+}
+
 // GET /settings (staff/admin only)
 func (h *SettingHandler) GetSettings(c *gin.Context) {
 	settings, err := h.DB.GetSettings(c.Request.Context())
@@ -123,7 +137,14 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, settings)
+	resp := adminSettingsResponse{
+		Setting:           settings,
+		SmsSenderFallback: env("SMS_SENDER_ID") != "",
+	}
+	if settings.SmsLastErrorAt.Valid {
+		resp.SmsLastErrorAt = settings.SmsLastErrorAt.Time.UTC().Format(time.RFC3339)
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 var (
@@ -175,6 +196,7 @@ func validateSettings(req *UpdateSettingsRequest) (string, string) {
 	req.InstagramURL = strings.TrimSpace(req.InstagramURL)
 	req.AdminName = strings.TrimSpace(req.AdminName)
 	req.AdminEmail = strings.TrimSpace(req.AdminEmail)
+	req.SmsSenderID = strings.TrimSpace(req.SmsSenderID)
 
 	if n := len(req.HotelName); n < 2 || n > 120 {
 		return "hotel_name", "Hotel name must be 2 to 120 characters."
@@ -234,6 +256,14 @@ func validateSettings(req *UpdateSettingsRequest) (string, string) {
 	if req.DepositPercent < 0 || req.DepositPercent > 100 {
 		return "deposit_percent", "Deposit percent must be between 0 and 100."
 	}
+	if len(req.SmsSenderID) > 32 {
+		return "sms_sender_id", "Sender ID must be 32 characters or less."
+	}
+	for _, r := range req.SmsSenderID {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == ' ' || r == '.' || r == '_' || r == '-') {
+			return "sms_sender_id", "Sender ID can use letters, numbers, spaces, dots, dashes and underscores."
+		}
+	}
 	return "", ""
 }
 
@@ -249,26 +279,55 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 
-	updated, err := h.DB.UpdateSettings(c.Request.Context(), database.UpdateSettingsParams{
-		HotelName:      req.HotelName,
-		Phone:          req.Phone,
-		Whatsapp:       req.WhatsApp,
-		Email:          req.Email,
-		Address:        req.Address,
-		MapUrl:         req.MapURL,
-		CheckInTime:    req.CheckInTime,
-		CheckOutTime:   req.CheckOutTime,
-		Policies:       req.Policies,
-		FooterText:     req.FooterText,
-		HeroTitle:      req.HeroTitle,
-		HeroSubtitle:   req.HeroSubtitle,
-		Tagline:        req.Tagline,
-		LocationLabel:  req.LocationLabel,
-		FacebookUrl:    req.FacebookURL,
-		InstagramUrl:   req.InstagramURL,
-		AdminName:      req.AdminName,
-		AdminEmail:     req.AdminEmail,
-		DepositPercent: req.DepositPercent,
+	ctx := c.Request.Context()
+	current, err := h.DB.GetSettings(ctx)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load settings"})
+		return
+	}
+	depositEnabled := current.DepositEnabled
+	if req.DepositEnabled != nil {
+		depositEnabled = *req.DepositEnabled
+	}
+	phoneVerificationEnabled := current.PhoneVerificationEnabled
+	if req.PhoneVerificationEnabled != nil {
+		phoneVerificationEnabled = *req.PhoneVerificationEnabled
+	}
+	if phoneVerificationEnabled && !smsSenderAvailable(req.SmsSenderID) {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Add an SMS sender ID before turning on phone verification.",
+			"field": "sms_sender_id",
+		})
+		return
+	}
+	// A new sender ID makes an old delivery warning stale.
+	if req.SmsSenderID != current.SmsSenderID {
+		_ = h.DB.ClearSmsDeliveryError(ctx)
+	}
+
+	updated, err := h.DB.UpdateSettings(ctx, database.UpdateSettingsParams{
+		HotelName:                req.HotelName,
+		Phone:                    req.Phone,
+		Whatsapp:                 req.WhatsApp,
+		Email:                    req.Email,
+		Address:                  req.Address,
+		MapUrl:                   req.MapURL,
+		CheckInTime:              req.CheckInTime,
+		CheckOutTime:             req.CheckOutTime,
+		Policies:                 req.Policies,
+		FooterText:               req.FooterText,
+		HeroTitle:                req.HeroTitle,
+		HeroSubtitle:             req.HeroSubtitle,
+		Tagline:                  req.Tagline,
+		LocationLabel:            req.LocationLabel,
+		FacebookUrl:              req.FacebookURL,
+		InstagramUrl:             req.InstagramURL,
+		AdminName:                req.AdminName,
+		AdminEmail:               req.AdminEmail,
+		DepositPercent:           req.DepositPercent,
+		DepositEnabled:           depositEnabled,
+		PhoneVerificationEnabled: phoneVerificationEnabled,
+		SmsSenderID:              req.SmsSenderID,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

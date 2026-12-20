@@ -13,10 +13,25 @@ import (
 
 const bulkSMSBDURL = "https://bulksmsbd.net/api/smsapi"
 
+// SMSError is a provider rejection with its BulkSMSBD response code.
+type SMSError struct {
+	Code    int
+	Message string
+}
+
+func (e *SMSError) Error() string {
+	return fmt.Sprintf("sms: error %d: %s", e.Code, e.Message)
+}
+
 // SendVerificationSMS sends the code through BulkSMSBD.
+// The sender ID comes from admin settings, with SMS_SENDER_ID as a fallback.
 // Env: SMS_API_KEY, SMS_SENDER_ID.
-func SendVerificationSMS(ctx context.Context, phone, code string) error {
-	apiKey, sender := env("SMS_API_KEY"), env("SMS_SENDER_ID")
+func SendVerificationSMS(ctx context.Context, phone, code, senderOverride string) error {
+	apiKey := env("SMS_API_KEY")
+	sender := strings.TrimSpace(senderOverride)
+	if sender == "" {
+		sender = env("SMS_SENDER_ID")
+	}
 	if apiKey == "" || sender == "" {
 		if env("APP_ENV") == "development" {
 			log.Printf("[DEV SMS] to=%s code=%s", phone, code)
@@ -53,7 +68,7 @@ func SendVerificationSMS(ctx context.Context, phone, code string) error {
 		return fmt.Errorf("sms: bad response (status %d): %w", resp.StatusCode, err)
 	}
 	if out.Code != 202 {
-		return fmt.Errorf("sms: error %d: %s", out.Code, out.Msg)
+		return &SMSError{Code: out.Code, Message: out.Msg}
 	}
 	return nil
 }

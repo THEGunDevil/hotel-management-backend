@@ -328,3 +328,44 @@ func (q *Queries) LockRoomForUpdate(ctx context.Context, id pgtype.UUID) (Room, 
 	)
 	return i, err
 }
+
+const markBookingNoShowRow = `-- name: MarkBookingNoShowRow :one
+UPDATE bookings
+SET status = 'No-show', updated_at = NOW()
+WHERE id = $1
+RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by, guests
+`
+
+func (q *Queries) MarkBookingNoShowRow(ctx context.Context, id pgtype.UUID) (Booking, error) {
+	row := q.db.QueryRow(ctx, markBookingNoShowRow, id)
+	var i Booking
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.UserName,
+		&i.Phone,
+		&i.RoomID,
+		&i.CheckIn,
+		&i.CheckOut,
+		&i.Total,
+		&i.Extra,
+		&i.ExtraNote,
+		&i.Status,
+		&i.PaymentPlan,
+		&i.DepositMethod,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.BookingReference,
+		&i.PhoneVerified,
+		&i.CheckedInAt,
+		&i.CheckedInBy,
+		&i.CheckedOutAt,
+		&i.CheckedOutBy,
+		&i.Email,
+		&i.Notes,
+		&i.Source,
+		&i.CreatedBy,
+		&i.Guests,
+	)
+	return i, err
+}

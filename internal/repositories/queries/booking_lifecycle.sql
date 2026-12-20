@@ -16,6 +16,12 @@ SET status = 'Cancelled', updated_at = NOW()
 WHERE id = $1
 RETURNING *;
 
+-- name: MarkBookingNoShowRow :one
+UPDATE bookings
+SET status = 'No-show', updated_at = NOW()
+WHERE id = $1
+RETURNING *;
+
 -- name: CheckInBookingRow :one
 UPDATE bookings
 SET status        = 'Checked-in',

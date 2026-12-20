@@ -44,7 +44,7 @@ type CreateBookingRequest struct {
 }
 
 type UpdateBookingStatusRequest struct {
-	Status string `json:"status" binding:"required,oneof=Pending Confirmed Checked-in Checked-out Completed Cancelled"`
+	Status string `json:"status" binding:"required,oneof=Pending Confirmed Checked-in Checked-out Completed Cancelled No-show"`
 }
 
 type CheckOutRequest struct {
@@ -113,15 +113,15 @@ const (
 	guestHoldOff = 24 * time.Hour
 )
 
-func (h *BookingHandler) guestRequestTimeout() time.Duration {
-	if phoneVerificationSMS() {
+func (h *BookingHandler) guestRequestTimeout(ctx context.Context) time.Duration {
+	if phoneVerificationEnabled(ctx, h.DB) {
 		return guestHoldSMS
 	}
 	return guestHoldOff
 }
 
 func (h *BookingHandler) cancelExpired(ctx context.Context) {
-	if _, err := h.DB.CancelExpiredGuestBookings(ctx, time.Now().Add(-h.guestRequestTimeout())); err != nil {
+	if _, err := h.DB.CancelExpiredGuestBookings(ctx, time.Now().Add(-h.guestRequestTimeout(ctx))); err != nil {
 		log.Printf("[Booking Cleanup] %v", err)
 	}
 }
@@ -153,6 +153,14 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 
 	ctx := c.Request.Context()
 	h.cancelExpired(ctx)
+
+	settings, err := h.DB.GetSettings(ctx)
+	if err != nil {
+		log.Printf("[Booking] settings: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create booking"})
+		return
+	}
+	phoneVerify := settings.PhoneVerificationEnabled && smsSenderAvailable(settings.SmsSenderID)
 
 	if strings.TrimSpace(req.Website) != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Booking request rejected"})
@@ -239,13 +247,17 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 		return
 	}
 
+	if req.PaymentPlan == "Advance deposit" && !settings.DepositEnabled {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Advance deposit is not available right now. Choose pay at hotel."})
+		return
+	}
 	if err := ValidateDepositMethod(req.PaymentPlan, req.DepositMethod); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	// Cheap abuse protection for anonymous guest requests while SMS is off.
-	if !isStaff && !isMember && !phoneVerificationSMS() {
+	if !isStaff && !isMember && !phoneVerify {
 		if err := verifyTurnstileForBooking(ctx, req.TurnstileToken, c.ClientIP()); err != nil {
 			if errors.Is(err, ErrTurnstileUnavailable) {
 				log.Printf("[Turnstile Error] %v | Client IP: %s", err, c.ClientIP())
@@ -319,7 +331,7 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 	}
 
 	// Anonymous guest in SMS mode: send a code and hold the room/reference until verified.
-	if !isMember && !isStaff && phoneVerificationSMS() {
+	if !isMember && !isStaff && phoneVerify {
 		code, err := utils.GenerateOTP()
 		if err != nil {
 			_ = h.DB.DeleteBookingByID(ctx, booking.ID)
@@ -337,18 +349,22 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create booking"})
 			return
 		}
-		if err := SendVerificationSMS(ctx, booking.Phone, code); err != nil {
+		if err := SendVerificationSMS(ctx, booking.Phone, code, settings.SmsSenderID); err != nil {
 			log.Printf("[Booking OTP Send] deliver: %v", err)
-			_ = h.DB.DeleteBookingByID(ctx, booking.ID)
-			c.JSON(http.StatusBadGateway, gin.H{"error": "could not send the code, please try again"})
+			recordSMSError(ctx, h.DB, err)
+			_ = h.DB.DeleteBookingOTPByBookingID(ctx, booking.ID)
+			// Do not block the guest when SMS delivery fails (for example, a
+			// rejected sender ID). Fall through and keep the booking without
+			// SMS verification; admin settings shows the failure warning.
+		} else {
+			clearSMSError(ctx, h.DB)
+			booking.BookingReference = ""
+			c.JSON(http.StatusCreated, CreateBookingResponse{
+				Booking:              booking,
+				VerificationRequired: true,
+			})
 			return
 		}
-		booking.BookingReference = ""
-		c.JSON(http.StatusCreated, CreateBookingResponse{
-			Booking:              booking,
-			VerificationRequired: true,
-		})
-		return
 	}
 
 	c.JSON(http.StatusCreated, CreateBookingResponse{
@@ -363,11 +379,12 @@ func (h *BookingHandler) ResendBookingOTP(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !phoneVerificationSMS() {
+	ctx := c.Request.Context()
+	settings, err := h.DB.GetSettings(ctx)
+	if err != nil || !settings.PhoneVerificationEnabled || !smsSenderAvailable(settings.SmsSenderID) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Phone verification is not available right now"})
 		return
 	}
-	ctx := c.Request.Context()
 	h.cancelExpired(ctx)
 
 	booking, err := h.DB.GetBookingByID(ctx, bookingID)
@@ -412,12 +429,14 @@ func (h *BookingHandler) ResendBookingOTP(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to send code"})
 		return
 	}
-	if err := SendVerificationSMS(ctx, booking.Phone, code); err != nil {
+	if err := SendVerificationSMS(ctx, booking.Phone, code, settings.SmsSenderID); err != nil {
 		log.Printf("[Booking OTP Send] deliver: %v", err)
+		recordSMSError(ctx, h.DB, err)
 		_ = h.DB.DeleteBookingOTPByBookingID(ctx, bookingID)
 		c.JSON(http.StatusBadGateway, gin.H{"error": "could not send the code, please try again"})
 		return
 	}
+	clearSMSError(ctx, h.DB)
 	c.JSON(http.StatusOK, gin.H{"message": "code sent"})
 }
 
@@ -434,11 +453,11 @@ func (h *BookingHandler) VerifyBookingOTP(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "enter the 6-digit code"})
 		return
 	}
-	if !phoneVerificationSMS() {
+	ctx := c.Request.Context()
+	if !phoneVerificationEnabled(ctx, h.DB) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Phone verification is not available right now"})
 		return
 	}
-	ctx := c.Request.Context()
 	h.cancelExpired(ctx)
 
 	booking, err := h.DB.GetBookingByID(ctx, bookingID)

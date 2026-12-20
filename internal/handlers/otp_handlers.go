@@ -79,7 +79,7 @@ func (h *UserHandler) SendOTP(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "no email on this account, use phone"})
 		return
 	}
-	if req.Channel == "phone" && !phoneVerificationSMS() {
+	if req.Channel == "phone" && (!phoneVerificationEnabled(ctx, h.DB) || !smsSenderAvailable(smsSenderID(ctx, h.DB))) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "phone verification is not available right now"})
 		return
 	}
@@ -109,7 +109,12 @@ func (h *UserHandler) SendOTP(c *gin.Context) {
 	if req.Channel == "email" {
 		err = SendVerificationEmail(ctx, user.Email.String, code, int(otpTTL.Minutes()))
 	} else {
-		err = SendVerificationSMS(ctx, normalizePhone(user.Phone), code)
+		err = SendVerificationSMS(ctx, normalizePhone(user.Phone), code, smsSenderID(ctx, h.DB))
+		if err != nil {
+			recordSMSError(ctx, h.DB, err)
+		} else {
+			clearSMSError(ctx, h.DB)
+		}
 	}
 	if err != nil {
 		log.Printf("[OTP Send] deliver: %v", err)

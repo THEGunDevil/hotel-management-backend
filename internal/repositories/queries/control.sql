@@ -102,7 +102,7 @@ SELECT
     b.status, b.total, b.extra, b.source, b.notes, r.number AS room_number
 FROM bookings b
 JOIN rooms r ON r.id = b.room_id
-WHERE b.status <> 'Cancelled'
+WHERE b.status NOT IN ('Cancelled', 'No-show')
   AND b.check_out > sqlc.arg(range_start)::date
   AND b.check_in < sqlc.arg(range_end)::date
 ORDER BY b.check_in ASC, r.number ASC;
@@ -118,7 +118,7 @@ WITH g AS (
         MAX(b.created_at) AS last_booking_at,
         BOOL_OR(b.user_id IS NOT NULL) AS has_account,
         (ARRAY_AGG(b.user_id ORDER BY b.created_at DESC) FILTER (WHERE b.user_id IS NOT NULL))[1] AS user_id,
-        COALESCE(SUM(CASE WHEN b.status <> 'Cancelled' THEN b.total + b.extra ELSE 0 END), 0)::bigint AS total_booked,
+        COALESCE(SUM(CASE WHEN b.status NOT IN ('Cancelled', 'No-show') THEN b.total + b.extra ELSE 0 END), 0)::bigint AS total_booked,
         COALESCE((
             SELECT SUM(p.amount)
             FROM payments p JOIN bookings bb ON bb.id = p.booking_id

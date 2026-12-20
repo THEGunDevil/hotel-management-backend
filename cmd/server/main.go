@@ -22,18 +22,19 @@ import (
 )
 
 type Server struct {
-	router          *gin.Engine
-	dbPool          *pgxpool.Pool
-	dbQueries       *database.Queries
-	jwt             *utils.JWTManager
-	roomHandler     *handlers.RoomHandler
-	bookingHandler  *handlers.BookingHandler
-	paymentHandler  *handlers.PaymentHandler
-	guestHandler    *handlers.GuestHandler
-	settingHandler  *handlers.SettingHandler
-	activityHandler *handlers.ActivityHandler
-	controlHandler  *handlers.ControlHandler
-	hotelName       string
+	router            *gin.Engine
+	dbPool            *pgxpool.Pool
+	dbQueries         *database.Queries
+	jwt               *utils.JWTManager
+	roomHandler       *handlers.RoomHandler
+	bookingHandler    *handlers.BookingHandler
+	paymentHandler    *handlers.PaymentHandler
+	guestHandler      *handlers.GuestHandler
+	settingHandler    *handlers.SettingHandler
+	activityHandler   *handlers.ActivityHandler
+	controlHandler    *handlers.ControlHandler
+	nightAuditHandler *handlers.NightAuditHandler
+	hotelName         string
 }
 
 func init() {
@@ -107,18 +108,19 @@ func main() {
 	}
 
 	server := &Server{
-		router:          r,
-		dbPool:          pool,
-		dbQueries:       queries,
-		jwt:             jwtManager,
-		roomHandler:     handlers.NewRoomHandler(queries),
-		bookingHandler:  handlers.NewBookingHandler(queries, pool),
-		paymentHandler:  handlers.NewPaymentHandler(queries, pool),
-		guestHandler:    handlers.NewGuestHandler(queries),
-		settingHandler:  handlers.NewSettingHandler(queries),
-		activityHandler: handlers.NewActivityHandler(queries),
-		controlHandler:  handlers.NewControlHandler(queries),
-		hotelName:       cfg.HotelName,
+		router:            r,
+		dbPool:            pool,
+		dbQueries:         queries,
+		jwt:               jwtManager,
+		roomHandler:       handlers.NewRoomHandler(queries),
+		bookingHandler:    handlers.NewBookingHandler(queries, pool),
+		paymentHandler:    handlers.NewPaymentHandler(queries, pool),
+		guestHandler:      handlers.NewGuestHandler(queries),
+		settingHandler:    handlers.NewSettingHandler(queries),
+		activityHandler:   handlers.NewActivityHandler(queries),
+		controlHandler:    handlers.NewControlHandler(queries),
+		nightAuditHandler: handlers.NewNightAuditHandler(queries, pool),
+		hotelName:         cfg.HotelName,
 	}
 
 	server.setupRoutes()
@@ -224,6 +226,9 @@ func (s *Server) setupRoutes() {
 		admin.POST("/staff", userHandler.CreateStaffUser)
 		admin.GET("/audit-logs", s.controlHandler.ListAuditLogs)
 		admin.GET("/audit-logs/export", s.controlHandler.ExportAuditLogs)
+		admin.POST("/night-audit", s.nightAuditHandler.RunNightAudit)
+		admin.GET("/night-audit", s.nightAuditHandler.GetNightAudit)
+		admin.GET("/night-audit/history", s.nightAuditHandler.ListNightAudits)
 		admin.GET("/settings", s.settingHandler.GetSettings)
 		admin.PUT("/settings", s.settingHandler.UpdateSettings)
 		admin.PUT("/guests-crm/:phone", s.controlHandler.UpdateGuestCRM)
