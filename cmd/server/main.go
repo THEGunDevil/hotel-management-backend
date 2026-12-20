@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -90,6 +91,20 @@ func main() {
 	)
 
 	queries := database.New(pool)
+
+	// Trust proxies only when explicitly configured. By default no proxy is
+	// trusted, so spoofed X-Forwarded-For headers cannot bypass rate limits.
+	trusted := []string{}
+	if v := os.Getenv("TRUSTED_PROXIES"); v != "" {
+		for _, p := range strings.Split(v, ",") {
+			if t := strings.TrimSpace(p); t != "" {
+				trusted = append(trusted, t)
+			}
+		}
+	}
+	if err := r.SetTrustedProxies(trusted); err != nil {
+		log.Fatalf("SetTrustedProxies failed: %v", err)
+	}
 
 	server := &Server{
 		router:          r,

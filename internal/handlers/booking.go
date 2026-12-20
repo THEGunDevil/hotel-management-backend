@@ -8,6 +8,7 @@ import (
 	"hotel-management-backend/internal/utils"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,6 +36,7 @@ type CreateBookingRequest struct {
 	RoomID         string  `json:"room_id" binding:"required"`
 	CheckIn        string  `json:"check_in" binding:"required"`
 	CheckOut       string  `json:"check_out" binding:"required"`
+	Guests         int     `json:"guests"`
 	PaymentPlan    string  `json:"payment_plan" binding:"required,oneof='Advance deposit' 'Pay at hotel'"`
 	DepositMethod  *string `json:"deposit_method"`
 	Website        string  `json:"website"`         // honeypot: real guests leave this empty
@@ -46,8 +48,11 @@ type UpdateBookingStatusRequest struct {
 }
 
 type CheckOutRequest struct {
-	Extra     int32   `json:"extra" binding:"min=0"`
-	ExtraNote *string `json:"extra_note"`
+	Extra       int32   `json:"extra" binding:"min=0"`
+	ExtraNote   *string `json:"extra_note"`
+	SettleLater bool    `json:"settle_later"`
+	Waive       bool    `json:"waive"`
+	Reason      string  `json:"reason"`
 }
 
 // CreateBookingResponse is the booking plus whether the guest must verify a
@@ -55,6 +60,43 @@ type CheckOutRequest struct {
 type CreateBookingResponse struct {
 	database.Booking
 	VerificationRequired bool `json:"verification_required"`
+}
+
+// BookingResponse adds the display names of the staff/admin who acted on the
+// booking. The underlying fields are stored as user IDs.
+type BookingResponse struct {
+	database.Booking
+	CheckedInByName  string `json:"checked_in_by_name,omitempty"`
+	CheckedOutByName string `json:"checked_out_by_name,omitempty"`
+	CreatedByName    string `json:"created_by_name,omitempty"`
+}
+
+func (h *BookingHandler) bookingResponse(ctx context.Context, b database.Booking) BookingResponse {
+	r := BookingResponse{Booking: b}
+	if b.CheckedInBy.Valid {
+		if u, err := h.DB.GetUserByID(ctx, b.CheckedInBy); err == nil {
+			r.CheckedInByName = u.UserName
+		}
+	}
+	if b.CheckedOutBy.Valid {
+		if u, err := h.DB.GetUserByID(ctx, b.CheckedOutBy); err == nil {
+			r.CheckedOutByName = u.UserName
+		}
+	}
+	if b.CreatedBy.Valid {
+		if u, err := h.DB.GetUserByID(ctx, b.CreatedBy); err == nil {
+			r.CreatedByName = u.UserName
+		}
+	}
+	return r
+}
+
+func (h *BookingHandler) bookingResponses(ctx context.Context, bs []database.Booking) []BookingResponse {
+	out := make([]BookingResponse, len(bs))
+	for i, b := range bs {
+		out[i] = h.bookingResponse(ctx, b)
+	}
+	return out
 }
 
 func parseUUIDParam(c *gin.Context, param string) (pgtype.UUID, bool) {
@@ -90,9 +132,12 @@ func (h *BookingHandler) CancelExpiredGuestBookings(ctx context.Context) {
 }
 
 func verifyTurnstileForBooking(ctx context.Context, token, remoteIP string) error {
-	// Local development without a key: do not block bookings.
+	// Only skip verification in development when no key is configured.
 	if env("TURNSTILE_SECRET_KEY") == "" {
-		return nil
+		if strings.EqualFold(env("APP_ENV"), "development") {
+			return nil
+		}
+		return fmt.Errorf("turnstile secret not configured")
 	}
 	return VerifyTurnstile(ctx, token, remoteIP)
 }
@@ -102,7 +147,7 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 	var req CreateBookingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		log.Println(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Check your booking details and try again."})
 		return
 	}
 
@@ -114,9 +159,15 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 		return
 	}
 	name := strings.TrimSpace(req.UserName)
-	if len(name) < 2 {
+	if len(name) < 2 || len(name) > 100 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Enter a valid guest name"})
 		return
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Enter a valid guest name"})
+			return
+		}
 	}
 
 	role := c.GetString("userRole")
@@ -172,14 +223,24 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 		return
 	}
 
+	today := hotelToday()
+	if IsPastDate(checkInTime, today) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "check_in cannot be in the past"})
+		return
+	}
+
 	nights := int32(checkOutTime.Sub(checkInTime).Hours() / 24)
 	if nights < 1 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "checkOut must be at least 1 day after checkIn"})
 		return
 	}
+	if StayTooLong(int(nights), maxStayNights()) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "stay is too long"})
+		return
+	}
 
-	if req.PaymentPlan == "Advance deposit" && (req.DepositMethod == nil || *req.DepositMethod == "") {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "depositMethod is required when paymentPlan is Advance deposit"})
+	if err := ValidateDepositMethod(req.PaymentPlan, req.DepositMethod); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -224,6 +285,14 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 		return
 	}
 
+	if req.Guests < 1 {
+		req.Guests = 1
+	}
+	if GuestsOverCapacity(req.Guests, int(room.Capacity)) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Too many guests for this room"})
+		return
+	}
+
 	totalAmount := room.Price * nights
 
 	booking, err := h.DB.CreateBooking(ctx, database.CreateBookingParams{
@@ -237,6 +306,7 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 		Status:        "Pending",
 		PaymentPlan:   req.PaymentPlan,
 		DepositMethod: toNullableText(req.DepositMethod),
+		Guests:        int32(req.Guests),
 	})
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -445,7 +515,7 @@ func (h *BookingHandler) GetBookings(c *gin.Context) {
 		if bookings == nil {
 			bookings = []database.Booking{}
 		}
-		c.JSON(http.StatusOK, bookings)
+		c.JSON(http.StatusOK, h.bookingResponses(ctx, bookings))
 		return
 	}
 
@@ -463,7 +533,7 @@ func (h *BookingHandler) GetBookings(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch bookings"})
 		return
 	}
-	c.JSON(http.StatusOK, bookings)
+	c.JSON(http.StatusOK, h.bookingResponses(ctx, bookings))
 }
 
 // verifiedPhone returns the user's phone only when it is verified.
@@ -486,7 +556,8 @@ func (h *BookingHandler) SetBookingStatus(c *gin.Context) {
 
 	var req UpdateBookingStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		log.Println(err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid booking status."})
 		return
 	}
 
@@ -525,7 +596,7 @@ func (h *BookingHandler) SetBookingStatus(c *gin.Context) {
 	logAudit(c, h.DB, "booking.status", "booking", uuidString(bookingID),
 		fmt.Sprintf("Changed booking %s to %s", updated.BookingReference, updated.Status),
 		map[string]any{"to": updated.Status})
-	c.JSON(http.StatusOK, updated)
+	c.JSON(http.StatusOK, h.bookingResponse(c.Request.Context(), updated))
 }
 
 // POST /api/bookings/:id/check-out
@@ -537,13 +608,52 @@ func (h *BookingHandler) CheckOut(c *gin.Context) {
 
 	var req CheckOutRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		log.Println(err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Check your booking details and try again."})
 		return
 	}
 
 	extraNote := ""
 	if req.ExtraNote != nil {
 		extraNote = strings.TrimSpace(*req.ExtraNote)
+	}
+
+	ctx := c.Request.Context()
+	booking, err := h.DB.GetBookingByID(ctx, bookingID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Booking not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load booking"})
+		return
+	}
+
+	// Compute balance: total + extra - verified paid.
+	payments, err := h.DB.ListPaymentsByBookingID(ctx, bookingID)
+	if err != nil {
+		payments = nil
+	}
+	var paid int32
+	for _, p := range payments {
+		if p.Status == "Verified" {
+			paid += p.Amount
+		}
+	}
+	balance := booking.Total + req.Extra - paid
+
+	if balance > 0 {
+		if req.Waive {
+			reason := strings.TrimSpace(req.Reason)
+			if reason == "" {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "reason is required when waiving balance"})
+				return
+			}
+			// allowed
+		} else if !req.SettleLater {
+			c.JSON(http.StatusConflict, gin.H{"error": "outstanding balance", "balance": balance})
+			return
+		}
 	}
 
 	checkedOut, err := h.transitionBooking(c.Request.Context(), bookingID, transitionOptions{
@@ -556,11 +666,26 @@ func (h *BookingHandler) CheckOut(c *gin.Context) {
 		writeBookingError(c, err)
 		return
 	}
+
+	// audit log for settle_later/waive
+	if balance > 0 {
+		if req.Waive {
+			logAudit(c, h.DB, "booking.check_out.waive", "booking", uuidString(bookingID),
+				fmt.Sprintf("Checked out %s (waived ৳%d: %s)", checkedOut.UserName, balance, strings.TrimSpace(req.Reason)),
+				map[string]any{"balance": balance, "reason": strings.TrimSpace(req.Reason)})
+		} else if req.SettleLater {
+			logAudit(c, h.DB, "booking.check_out.settle_later", "booking", uuidString(bookingID),
+				fmt.Sprintf("Checked out %s (settle later ৳%d)", checkedOut.UserName, balance),
+				map[string]any{"balance": balance})
+		}
+	}
+
 	logAudit(c, h.DB, "booking.check_out", "booking", uuidString(bookingID),
 		fmt.Sprintf("Checked out %s (extra ৳%d)", checkedOut.UserName, req.Extra),
 		map[string]any{"extra": req.Extra, "extra_note": extraNote})
+	_ = h.DB.LogActivity(c.Request.Context(), fmt.Sprintf("Checked out %s", checkedOut.UserName))
 
-	c.JSON(http.StatusOK, checkedOut)
+	c.JSON(http.StatusOK, h.bookingResponse(c.Request.Context(), checkedOut))
 }
 
 // POST /bookings/lookup: phone plus booking reference.
@@ -584,9 +709,43 @@ func (h *BookingHandler) LookupGuestBookings(c *gin.Context) {
 	}
 	for _, b := range bookings {
 		if b.BookingReference == ref {
-			c.JSON(http.StatusOK, gin.H{"booking": b})
+			c.JSON(http.StatusOK, gin.H{"booking": h.bookingResponse(c.Request.Context(), b)})
 			return
 		}
 	}
 	c.JSON(http.StatusNotFound, gin.H{"error": "Reservation not found. Check your details."})
+}
+
+func hotelLocation() *time.Location {
+	tz := env("HOTEL_TIMEZONE")
+	if tz == "" {
+		tz = "Asia/Dhaka"
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
+func hotelToday() time.Time {
+	return time.Now().In(hotelLocation()).Truncate(24 * time.Hour)
+}
+
+func maxStayNights() int {
+	if v := env("MAX_STAY_NIGHTS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 30
+}
+
+func checkInEarlyDays() int {
+	if v := env("CHECK_IN_EARLY_DAYS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			return n
+		}
+	}
+	return 1
 }

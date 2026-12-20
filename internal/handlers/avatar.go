@@ -37,7 +37,7 @@ func (h *UserHandler) CreateAvatar(c *gin.Context) {
 	fileHeader, err := c.FormFile("avatar")
 	if err != nil {
 		log.Printf("[Avatar File Failed] Input validation error: %v | Client IP: %s", err, c.ClientIP())
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Could not process the avatar file."})
 		return
 	}
 
@@ -62,7 +62,7 @@ func (h *UserHandler) CreateAvatar(c *gin.Context) {
 	})
 	if err != nil {
 		log.Printf("[Avatar File Upload Failed] there was an err while uploading the file: %v", err)
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		c.JSON(http.StatusConflict, gin.H{"error": "Could not upload the avatar."})
 		return
 	}
 	// 3. Save to Database (Mocking database logic here)
@@ -112,7 +112,7 @@ func (h *UserHandler) DeleteAvatar(c *gin.Context) {
 	log.Println(err)
 	if err != nil {
 		log.Printf("[Avatar File deletion Failed] there was an err while deleting the file: %v", err)
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		c.JSON(http.StatusConflict, gin.H{"error": "Could not upload the avatar."})
 		return
 	}
 	// 3. Save to Database (Mocking database logic here)

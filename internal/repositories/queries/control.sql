@@ -64,14 +64,15 @@ ORDER BY p.created_at DESC;
 INSERT INTO bookings (
     user_id, user_name, phone, email, room_id, check_in, check_out,
     total, status, payment_plan, deposit_method, notes, source, created_by, phone_verified,
-    checked_in_at, checked_in_by
+    checked_in_at, checked_in_by, guests
 )
 VALUES (
     sqlc.narg(user_id), sqlc.arg(user_name), sqlc.arg(phone), sqlc.narg(email), sqlc.arg(room_id),
     sqlc.arg(check_in), sqlc.arg(check_out), sqlc.arg(total), sqlc.arg(status), sqlc.arg(payment_plan),
     sqlc.narg(deposit_method), sqlc.arg(notes), sqlc.arg(source), sqlc.narg(created_by)::uuid, TRUE,
     CASE WHEN sqlc.arg(status)::text = 'Checked-in' THEN NOW() ELSE NULL END,
-    CASE WHEN sqlc.arg(status)::text = 'Checked-in' THEN sqlc.narg(created_by)::uuid ELSE NULL END
+    CASE WHEN sqlc.arg(status)::text = 'Checked-in' THEN sqlc.narg(created_by)::uuid ELSE NULL END,
+    sqlc.arg(guests)
 )
 RETURNING *;
 
@@ -90,7 +91,7 @@ SELECT
 -- name: RevenueByDay :many
 SELECT paid_date::text AS day, COALESCE(SUM(amount), 0)::bigint AS amount
 FROM payments
-WHERE status = 'Verified' AND paid_date >= CURRENT_DATE - INTERVAL '13 days'
+WHERE status = 'Verified' AND paid_date >= CURRENT_DATE - INTERVAL '6 days'
 GROUP BY paid_date
 ORDER BY paid_date ASC;
 

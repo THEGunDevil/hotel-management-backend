@@ -40,7 +40,7 @@ RETURNING *;
 INSERT INTO bookings (
     user_name, phone, room_id, check_in, check_out, total,
     status, payment_plan, deposit_method, checked_in_at, checked_in_by,
-    source, created_by, phone_verified
+    source, created_by, phone_verified, guests
 )
-VALUES ($1, $2, $3, $4, $5, $6, 'Checked-in', $7, $8, NOW(), $9, 'walk-in', $9, TRUE)
+VALUES ($1, $2, $3, $4, $5, $6, 'Checked-in', $7, $8, NOW(), $9, 'walk-in', $9, TRUE, $10)
 RETURNING *;

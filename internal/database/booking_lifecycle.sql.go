@@ -15,7 +15,7 @@ const cancelBookingRow = `-- name: CancelBookingRow :one
 UPDATE bookings
 SET status = 'Cancelled', updated_at = NOW()
 WHERE id = $1
-RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by
+RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by, guests
 `
 
 func (q *Queries) CancelBookingRow(ctx context.Context, id pgtype.UUID) (Booking, error) {
@@ -47,6 +47,7 @@ func (q *Queries) CancelBookingRow(ctx context.Context, id pgtype.UUID) (Booking
 		&i.Notes,
 		&i.Source,
 		&i.CreatedBy,
+		&i.Guests,
 	)
 	return i, err
 }
@@ -58,7 +59,7 @@ SET status        = 'Checked-in',
     checked_in_by = $2,
     updated_at    = NOW()
 WHERE id = $1
-RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by
+RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by, guests
 `
 
 type CheckInBookingRowParams struct {
@@ -95,6 +96,7 @@ func (q *Queries) CheckInBookingRow(ctx context.Context, arg CheckInBookingRowPa
 		&i.Notes,
 		&i.Source,
 		&i.CreatedBy,
+		&i.Guests,
 	)
 	return i, err
 }
@@ -108,7 +110,7 @@ SET status         = 'Completed',
     checked_out_by = $4,
     updated_at     = NOW()
 WHERE id = $1
-RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by
+RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by, guests
 `
 
 type CompleteBookingRowParams struct {
@@ -152,6 +154,7 @@ func (q *Queries) CompleteBookingRow(ctx context.Context, arg CompleteBookingRow
 		&i.Notes,
 		&i.Source,
 		&i.CreatedBy,
+		&i.Guests,
 	)
 	return i, err
 }
@@ -160,7 +163,7 @@ const confirmBookingRow = `-- name: ConfirmBookingRow :one
 UPDATE bookings
 SET status = 'Confirmed', updated_at = NOW()
 WHERE id = $1
-RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by
+RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by, guests
 `
 
 func (q *Queries) ConfirmBookingRow(ctx context.Context, id pgtype.UUID) (Booking, error) {
@@ -192,6 +195,7 @@ func (q *Queries) ConfirmBookingRow(ctx context.Context, id pgtype.UUID) (Bookin
 		&i.Notes,
 		&i.Source,
 		&i.CreatedBy,
+		&i.Guests,
 	)
 	return i, err
 }
@@ -200,10 +204,10 @@ const createWalkInBooking = `-- name: CreateWalkInBooking :one
 INSERT INTO bookings (
     user_name, phone, room_id, check_in, check_out, total,
     status, payment_plan, deposit_method, checked_in_at, checked_in_by,
-    source, created_by, phone_verified
+    source, created_by, phone_verified, guests
 )
-VALUES ($1, $2, $3, $4, $5, $6, 'Checked-in', $7, $8, NOW(), $9, 'walk-in', $9, TRUE)
-RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by
+VALUES ($1, $2, $3, $4, $5, $6, 'Checked-in', $7, $8, NOW(), $9, 'walk-in', $9, TRUE, $10)
+RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by, guests
 `
 
 type CreateWalkInBookingParams struct {
@@ -216,6 +220,7 @@ type CreateWalkInBookingParams struct {
 	PaymentPlan   string      `json:"payment_plan"`
 	DepositMethod pgtype.Text `json:"deposit_method"`
 	CheckedInBy   pgtype.UUID `json:"checked_in_by"`
+	Guests        int32       `json:"guests"`
 }
 
 func (q *Queries) CreateWalkInBooking(ctx context.Context, arg CreateWalkInBookingParams) (Booking, error) {
@@ -229,6 +234,7 @@ func (q *Queries) CreateWalkInBooking(ctx context.Context, arg CreateWalkInBooki
 		arg.PaymentPlan,
 		arg.DepositMethod,
 		arg.CheckedInBy,
+		arg.Guests,
 	)
 	var i Booking
 	err := row.Scan(
@@ -257,12 +263,13 @@ func (q *Queries) CreateWalkInBooking(ctx context.Context, arg CreateWalkInBooki
 		&i.Notes,
 		&i.Source,
 		&i.CreatedBy,
+		&i.Guests,
 	)
 	return i, err
 }
 
 const lockBookingForUpdate = `-- name: LockBookingForUpdate :one
-SELECT id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by FROM bookings WHERE id = $1 FOR UPDATE
+SELECT id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by, guests FROM bookings WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockBookingForUpdate(ctx context.Context, id pgtype.UUID) (Booking, error) {
@@ -294,6 +301,7 @@ func (q *Queries) LockBookingForUpdate(ctx context.Context, id pgtype.UUID) (Boo
 		&i.Notes,
 		&i.Source,
 		&i.CreatedBy,
+		&i.Guests,
 	)
 	return i, err
 }

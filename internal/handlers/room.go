@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"hotel-management-backend/internal/database"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,7 +34,7 @@ type RoomInput struct {
 	Number      string  `json:"number" binding:"required"`
 	Type        string  `json:"type" binding:"required"`
 	Capacity    int32   `json:"capacity" binding:"required,min=1"`
-	Price       int32   `json:"price" binding:"required,min=0"`
+	Price       int32   `json:"price" binding:"min=0"`
 	Status      string  `json:"status" binding:"required"`
 	Description *string `json:"description"`
 }
@@ -114,7 +115,8 @@ func (h *RoomHandler) GetAvailableRooms(c *gin.Context) {
 func (h *RoomHandler) CreateRoom(c *gin.Context) {
 	var req RoomInput
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, err.Error())
+		log.Printf("[Room] bind: %v", err)
+		badRequest(c, "Check the room details and try again.")
 		return
 	}
 	if !roomStatuses[req.Status] {
@@ -126,13 +128,21 @@ func (h *RoomHandler) CreateRoom(c *gin.Context) {
 		badRequest(c, "Enter a room number (up to 20 characters).")
 		return
 	}
+	description := ""
+	if req.Description != nil {
+		description = strings.TrimSpace(*req.Description)
+		if len(description) > 500 {
+			badRequest(c, "Description must be under 500 characters.")
+			return
+		}
+	}
 	room, err := h.DB.CreateRoom(c.Request.Context(), database.CreateRoomParams{
 		Number:      number,
 		Type:        strings.TrimSpace(req.Type),
 		Capacity:    req.Capacity,
 		Price:       req.Price,
 		Status:      req.Status,
-		Description: derefString(req.Description),
+		Description: description,
 	})
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -157,7 +167,8 @@ func (h *RoomHandler) UpdateRoom(c *gin.Context) {
 	}
 	var req RoomInput
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, err.Error())
+		log.Printf("[Room] bind: %v", err)
+		badRequest(c, "Check the room details and try again.")
 		return
 	}
 	if !roomStatuses[req.Status] {
@@ -183,6 +194,14 @@ func (h *RoomHandler) UpdateRoom(c *gin.Context) {
 		}
 	}
 
+	description := ""
+	if req.Description != nil {
+		description = strings.TrimSpace(*req.Description)
+		if len(description) > 500 {
+			badRequest(c, "Description must be under 500 characters.")
+			return
+		}
+	}
 	room, err := h.DB.UpdateRoom(ctx, database.UpdateRoomParams{
 		ID:          roomID,
 		Number:      strings.TrimSpace(req.Number),
@@ -190,7 +209,7 @@ func (h *RoomHandler) UpdateRoom(c *gin.Context) {
 		Capacity:    req.Capacity,
 		Price:       req.Price,
 		Status:      req.Status,
-		Description: derefString(req.Description),
+		Description: description,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

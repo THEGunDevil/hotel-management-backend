@@ -211,7 +211,7 @@ func (q *Queries) GetUserByPhone(ctx context.Context, phone string) (User, error
 }
 
 const listAdminBookingsForUser = `-- name: ListAdminBookingsForUser :many
-SELECT b.id, b.user_id, b.user_name, b.phone, b.room_id, b.check_in, b.check_out, b.total, b.extra, b.extra_note, b.status, b.payment_plan, b.deposit_method, b.created_at, b.updated_at, b.booking_reference, b.phone_verified, b.checked_in_at, b.checked_in_by, b.checked_out_at, b.checked_out_by, b.email, b.notes, b.source, b.created_by, r.number AS room_number
+SELECT b.id, b.user_id, b.user_name, b.phone, b.room_id, b.check_in, b.check_out, b.total, b.extra, b.extra_note, b.status, b.payment_plan, b.deposit_method, b.created_at, b.updated_at, b.booking_reference, b.phone_verified, b.checked_in_at, b.checked_in_by, b.checked_out_at, b.checked_out_by, b.email, b.notes, b.source, b.created_by, b.guests, r.number AS room_number
 FROM bookings b
 JOIN rooms r ON r.id = b.room_id
 WHERE b.user_id = $1 OR b.phone = $2::text
@@ -249,6 +249,7 @@ type ListAdminBookingsForUserRow struct {
 	Notes            string             `json:"notes"`
 	Source           string             `json:"source"`
 	CreatedBy        pgtype.UUID        `json:"created_by"`
+	Guests           int32              `json:"guests"`
 	RoomNumber       string             `json:"room_number"`
 }
 
@@ -287,6 +288,7 @@ func (q *Queries) ListAdminBookingsForUser(ctx context.Context, arg ListAdminBoo
 			&i.Notes,
 			&i.Source,
 			&i.CreatedBy,
+			&i.Guests,
 			&i.RoomNumber,
 		); err != nil {
 			return nil, err

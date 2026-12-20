@@ -45,8 +45,9 @@ func AuthMiddleware(jwtManager *utils.JWTManager, db UserLookup) gin.HandlerFunc
 		tokenString := extractToken(c, "access_token")
 		claims, err := jwtManager.VerifyAccessToken(tokenString)
 		if err != nil {
+			log.Printf("JWT verify failed: %v", err)
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"error": err.Error(),
+				"error": "Invalid or expired token",
 			})
 			return
 		}

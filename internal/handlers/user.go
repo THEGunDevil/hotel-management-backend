@@ -27,7 +27,7 @@ func (h *UserHandler) Register(c *gin.Context) {
 	err := c.ShouldBindJSON(&req)
 	if err != nil {
 		log.Printf("[Registration Failed] Input validation error: %v | Client IP: %s", err, c.ClientIP())
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Check your registration details and try again."})
 		return
 	}
 	// if err := VerifyTurnstile(c.Request.Context(), req.TurnstileToken, c.ClientIP()); err != nil {
@@ -118,7 +118,7 @@ func (h *UserHandler) LogIn(c *gin.Context) {
 	err := c.ShouldBindJSON(&req)
 	if err != nil {
 		log.Printf("[Login Failed] Input validation error: %v | Client IP: %s", err, c.ClientIP())
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Check your login details and try again."})
 		return
 	}
 
@@ -141,6 +141,12 @@ func (h *UserHandler) LogIn(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"error": "Invalid email or password",
+		})
+		return
+	}
+	if user.IsBanned {
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": "Your account has been suspended. Contact the hotel for details.",
 		})
 		return
 	}

@@ -25,6 +25,10 @@ var allowedPaymentMethods = map[string]bool{
 	"bKash": true, "Nagad": true, "Bank": true,
 }
 
+var allowedDepositMethods = map[string]bool{
+	"Cash": true, "Card": true, "bKash": true, "Nagad": true, "Bank": true,
+}
+
 type StaffBookingRequest struct {
 	UserName      string  `json:"user_name" binding:"required"`
 	Phone         string  `json:"phone"`
@@ -58,6 +62,12 @@ func (h *BookingHandler) CreateStaffBooking(c *gin.Context) {
 	if len(name) < 2 || len(name) > 100 {
 		badRequest(c, "Enter a valid guest name.")
 		return
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			badRequest(c, "Enter a valid guest name.")
+			return
+		}
 	}
 	phone := normalizePhone(req.Phone)
 	if !validPhone(phone) {
@@ -116,9 +126,18 @@ func (h *BookingHandler) CreateStaffBooking(c *gin.Context) {
 		badRequest(c, "Invalid check-out date, use YYYY-MM-DD.")
 		return
 	}
+	today := hotelToday()
+	if IsPastDate(checkInTime, today) {
+		badRequest(c, "Check-in date cannot be in the past.")
+		return
+	}
 	nights := int32(checkOutTime.Sub(checkInTime).Hours() / 24)
 	if nights < 1 {
 		badRequest(c, "Check-out must be at least one day after check-in.")
+		return
+	}
+	if StayTooLong(int(nights), maxStayNights()) {
+		badRequest(c, "Stay is too long.")
 		return
 	}
 
@@ -140,9 +159,12 @@ func (h *BookingHandler) CreateStaffBooking(c *gin.Context) {
 		badRequest(c, "Advance amount can't be negative.")
 		return
 	}
-	if req.AdvanceAmount > 0 && !allowedPaymentMethods[advanceMethod] {
-		badRequest(c, "Choose an advance payment method.")
-		return
+	if req.AdvanceAmount > 0 {
+		m := advanceMethod
+		if err := ValidateDepositMethod("Advance deposit", &m); err != nil {
+			badRequest(c, "Choose an advance payment method.")
+			return
+		}
 	}
 
 	tx, err := h.Pool.Begin(ctx)
@@ -165,7 +187,7 @@ func (h *BookingHandler) CreateStaffBooking(c *gin.Context) {
 	if req.Guests < 1 {
 		req.Guests = 1
 	}
-	if int32(req.Guests) > room.Capacity {
+	if GuestsOverCapacity(req.Guests, int(room.Capacity)) {
 		badRequest(c, fmt.Sprintf("Room %s holds up to %d guests.", room.Number, room.Capacity))
 		return
 	}
@@ -239,6 +261,7 @@ func (h *BookingHandler) CreateStaffBooking(c *gin.Context) {
 		Notes:         note,
 		Source:        source,
 		CreatedBy:     staffActorID(c),
+		Guests:        int32(req.Guests),
 	})
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -292,5 +315,5 @@ func (h *BookingHandler) CreateStaffBooking(c *gin.Context) {
 		logAudit(c, h.DB, "payment.create", "booking", uuidString(booking.ID),
 			fmt.Sprintf("Advance payment ৳%d by %s for %s", req.AdvanceAmount, advanceMethod, name), nil)
 	}
-	c.JSON(http.StatusCreated, booking)
+	c.JSON(http.StatusCreated, h.bookingResponse(c.Request.Context(), booking))
 }

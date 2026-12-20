@@ -133,16 +133,17 @@ const createStaffBooking = `-- name: CreateStaffBooking :one
 INSERT INTO bookings (
     user_id, user_name, phone, email, room_id, check_in, check_out,
     total, status, payment_plan, deposit_method, notes, source, created_by, phone_verified,
-    checked_in_at, checked_in_by
+    checked_in_at, checked_in_by, guests
 )
 VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9, $10,
     $11, $12, $13, $14::uuid, TRUE,
     CASE WHEN $9::text = 'Checked-in' THEN NOW() ELSE NULL END,
-    CASE WHEN $9::text = 'Checked-in' THEN $14::uuid ELSE NULL END
+    CASE WHEN $9::text = 'Checked-in' THEN $14::uuid ELSE NULL END,
+    $15
 )
-RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by
+RETURNING id, user_id, user_name, phone, room_id, check_in, check_out, total, extra, extra_note, status, payment_plan, deposit_method, created_at, updated_at, booking_reference, phone_verified, checked_in_at, checked_in_by, checked_out_at, checked_out_by, email, notes, source, created_by, guests
 `
 
 type CreateStaffBookingParams struct {
@@ -160,6 +161,7 @@ type CreateStaffBookingParams struct {
 	Notes         string      `json:"notes"`
 	Source        string      `json:"source"`
 	CreatedBy     pgtype.UUID `json:"created_by"`
+	Guests        int32       `json:"guests"`
 }
 
 func (q *Queries) CreateStaffBooking(ctx context.Context, arg CreateStaffBookingParams) (Booking, error) {
@@ -178,6 +180,7 @@ func (q *Queries) CreateStaffBooking(ctx context.Context, arg CreateStaffBooking
 		arg.Notes,
 		arg.Source,
 		arg.CreatedBy,
+		arg.Guests,
 	)
 	var i Booking
 	err := row.Scan(
@@ -206,6 +209,7 @@ func (q *Queries) CreateStaffBooking(ctx context.Context, arg CreateStaffBooking
 		&i.Notes,
 		&i.Source,
 		&i.CreatedBy,
+		&i.Guests,
 	)
 	return i, err
 }
@@ -503,7 +507,7 @@ func (q *Queries) ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([
 }
 
 const listBookingsByPhoneForCRM = `-- name: ListBookingsByPhoneForCRM :many
-SELECT b.id, b.user_id, b.user_name, b.phone, b.room_id, b.check_in, b.check_out, b.total, b.extra, b.extra_note, b.status, b.payment_plan, b.deposit_method, b.created_at, b.updated_at, b.booking_reference, b.phone_verified, b.checked_in_at, b.checked_in_by, b.checked_out_at, b.checked_out_by, b.email, b.notes, b.source, b.created_by, r.number AS room_number
+SELECT b.id, b.user_id, b.user_name, b.phone, b.room_id, b.check_in, b.check_out, b.total, b.extra, b.extra_note, b.status, b.payment_plan, b.deposit_method, b.created_at, b.updated_at, b.booking_reference, b.phone_verified, b.checked_in_at, b.checked_in_by, b.checked_out_at, b.checked_out_by, b.email, b.notes, b.source, b.created_by, b.guests, r.number AS room_number
 FROM bookings b
 JOIN rooms r ON r.id = b.room_id
 WHERE b.phone = $1
@@ -536,6 +540,7 @@ type ListBookingsByPhoneForCRMRow struct {
 	Notes            string             `json:"notes"`
 	Source           string             `json:"source"`
 	CreatedBy        pgtype.UUID        `json:"created_by"`
+	Guests           int32              `json:"guests"`
 	RoomNumber       string             `json:"room_number"`
 }
 
@@ -574,6 +579,7 @@ func (q *Queries) ListBookingsByPhoneForCRM(ctx context.Context, phone string) (
 			&i.Notes,
 			&i.Source,
 			&i.CreatedBy,
+			&i.Guests,
 			&i.RoomNumber,
 		); err != nil {
 			return nil, err
@@ -834,7 +840,7 @@ func (q *Queries) ListPaymentsWithDetails(ctx context.Context) ([]ListPaymentsWi
 const revenueByDay = `-- name: RevenueByDay :many
 SELECT paid_date::text AS day, COALESCE(SUM(amount), 0)::bigint AS amount
 FROM payments
-WHERE status = 'Verified' AND paid_date >= CURRENT_DATE - INTERVAL '13 days'
+WHERE status = 'Verified' AND paid_date >= CURRENT_DATE - INTERVAL '6 days'
 GROUP BY paid_date
 ORDER BY paid_date ASC
 `

@@ -258,10 +258,16 @@ func (h *ControlHandler) GlobalSearch(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Search failed"})
 		return
 	}
+	if bookings == nil {
+		bookings = []database.GlobalSearchBookingsRow{}
+	}
 	users, err := h.DB.GlobalSearchUsers(ctx, q)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Search failed"})
 		return
+	}
+	if users == nil {
+		users = []database.GlobalSearchUsersRow{}
 	}
 	lower := strings.ToLower(q)
 	rooms := make([]gin.H, 0)
@@ -315,7 +321,7 @@ func (h *PaymentHandler) setPaymentStatus(c *gin.Context, status, action string)
 		return
 	}
 	if payment.Status == status {
-		c.JSON(http.StatusOK, payment)
+		c.JSON(http.StatusOK, h.paymentResponse(c.Request.Context(), payment))
 		return
 	}
 	updated, err := h.DB.UpdatePaymentStatus(ctx, database.UpdatePaymentStatusParams{
@@ -327,5 +333,5 @@ func (h *PaymentHandler) setPaymentStatus(c *gin.Context, status, action string)
 	}
 	logAudit(c, h.DB, action, "payment", uuidString(id),
 		fmt.Sprintf("Payment ৳%d (%s) set to %s", payment.Amount, payment.Method, status), nil)
-	c.JSON(http.StatusOK, updated)
+	c.JSON(http.StatusOK, h.paymentResponse(c.Request.Context(), updated))
 }

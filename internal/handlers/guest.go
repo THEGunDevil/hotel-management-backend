@@ -42,7 +42,7 @@ func (h *GuestHandler) GetGuests(c *gin.Context) {
 func (h *GuestHandler) CreateGuest(c *gin.Context) {
 	var req GuestInput
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Check the guest details and try again."})
 		return
 	}
 
@@ -74,7 +74,7 @@ func (h *GuestHandler) UpdateGuest(c *gin.Context) {
 
 	var req GuestInput
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Check the guest details and try again."})
 		return
 	}
 

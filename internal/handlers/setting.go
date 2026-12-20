@@ -241,7 +241,7 @@ func validateSettings(req *UpdateSettingsRequest) (string, string) {
 func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	var req UpdateSettingsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Check the settings and try again."})
 		return
 	}
 	if field, msg := validateSettings(&req); msg != "" {

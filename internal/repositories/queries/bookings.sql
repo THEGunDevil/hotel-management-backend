@@ -10,9 +10,9 @@ SELECT * FROM bookings WHERE id = $1;
 -- name: CreateBooking :one
 INSERT INTO bookings (
     user_id, user_name, phone, room_id, check_in, check_out,
-    total, status, payment_plan, deposit_method
+    total, status, payment_plan, deposit_method, guests
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING *;
 
 -- name: UpdateBookingStatus :one

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hotel-management-backend/internal/database"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -230,7 +231,8 @@ func (h *BookingHandler) ConfirmBooking(c *gin.Context) {
 	}
 	logAudit(c, h.DB, "booking.confirm", "booking", uuidString(bookingID),
 		fmt.Sprintf("Confirmed booking %s", updated.BookingReference), nil)
-	c.JSON(http.StatusOK, updated)
+	_ = h.DB.LogActivity(c.Request.Context(), fmt.Sprintf("Confirmed booking %s", updated.BookingReference))
+	c.JSON(http.StatusOK, h.bookingResponse(c.Request.Context(), updated))
 }
 
 // POST /bookings/:id/check-in (staff/admin)
@@ -239,7 +241,17 @@ func (h *BookingHandler) CheckInBooking(c *gin.Context) {
 	if !ok {
 		return
 	}
-	updated, err := h.transitionBooking(c.Request.Context(), bookingID, transitionOptions{
+	ctx := c.Request.Context()
+	booking, err := h.DB.GetBookingByID(ctx, bookingID)
+	if err == nil {
+		today := hotelToday()
+		allowed := booking.CheckIn.Time.AddDate(0, 0, -checkInEarlyDays())
+		if today.Before(allowed) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot check in more than allowed days before check-in date"})
+			return
+		}
+	}
+	updated, err := h.transitionBooking(ctx, bookingID, transitionOptions{
 		To:      BookingStatusCheckedIn,
 		ActorID: staffActorID(c),
 	})
@@ -249,7 +261,8 @@ func (h *BookingHandler) CheckInBooking(c *gin.Context) {
 	}
 	logAudit(c, h.DB, "booking.check_in", "booking", uuidString(bookingID),
 		fmt.Sprintf("Checked in booking %s (%s)", updated.BookingReference, updated.UserName), nil)
-	c.JSON(http.StatusOK, updated)
+	_ = h.DB.LogActivity(c.Request.Context(), fmt.Sprintf("Checked in %s (room %s)", updated.UserName, ""))
+	c.JSON(http.StatusOK, h.bookingResponse(c.Request.Context(), updated))
 }
 
 // POST /bookings/:id/cancel (staff/admin or the guest who owns the booking)
@@ -288,7 +301,7 @@ func (h *BookingHandler) CancelBooking(c *gin.Context) {
 	}
 	logAudit(c, h.DB, "booking.cancel", "booking", uuidString(bookingID),
 		fmt.Sprintf("Cancelled booking %s (%s)", updated.BookingReference, updated.UserName), nil)
-	c.JSON(http.StatusOK, updated)
+	c.JSON(http.StatusOK, h.bookingResponse(c.Request.Context(), updated))
 }
 
 // WalkInCheckInRequest creates a booking that is already checked in.
@@ -298,6 +311,7 @@ type WalkInCheckInRequest struct {
 	RoomID        string  `json:"room_id" binding:"required"`
 	CheckIn       string  `json:"check_in" binding:"required"`
 	CheckOut      string  `json:"check_out" binding:"required"`
+	Guests        int     `json:"guests"`
 	PaymentPlan   string  `json:"payment_plan" binding:"required,oneof='Advance deposit' 'Pay at hotel'"`
 	DepositMethod *string `json:"deposit_method"`
 }
@@ -307,14 +321,21 @@ type WalkInCheckInRequest struct {
 func (h *BookingHandler) WalkInCheckIn(c *gin.Context) {
 	var req WalkInCheckInRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		log.Println(err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Check your booking details and try again."})
 		return
 	}
 
 	name := strings.TrimSpace(req.UserName)
-	if len(name) < 2 {
+	if len(name) < 2 || len(name) > 100 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Enter a valid guest name"})
 		return
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Enter a valid guest name"})
+			return
+		}
 	}
 	phone := normalizePhone(req.Phone)
 	if !validPhone(phone) {
@@ -338,13 +359,26 @@ func (h *BookingHandler) WalkInCheckIn(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid check-out format, use YYYY-MM-DD"})
 		return
 	}
+	today := hotelToday()
+	if !checkInTime.Equal(today) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Walk-in check-in date must be today"})
+		return
+	}
 	nights := int32(checkOutTime.Sub(checkInTime).Hours() / 24)
 	if nights < 1 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Check-out must be at least 1 day after check-in"})
 		return
 	}
+	if int(nights) > maxStayNights() {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Stay is too long"})
+		return
+	}
 	if req.PaymentPlan == "Advance deposit" && (req.DepositMethod == nil || *req.DepositMethod == "") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "deposit_method is required when payment_plan is Advance deposit"})
+		return
+	}
+	if req.DepositMethod != nil && *req.DepositMethod != "" && !allowedDepositMethods[*req.DepositMethod] {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "deposit_method must be Cash, Card, bKash, Nagad or Bank"})
 		return
 	}
 
@@ -376,6 +410,13 @@ func (h *BookingHandler) WalkInCheckIn(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf("Room %s is %s and cannot be used for a walk-in.", room.Number, room.Status)})
 		return
 	}
+	if req.Guests < 1 {
+		req.Guests = 1
+	}
+	if int32(req.Guests) > room.Capacity {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Room %s holds up to %d guests.", room.Number, room.Capacity)})
+		return
+	}
 
 	booking, err := q.CreateWalkInBooking(ctx, database.CreateWalkInBookingParams{
 		UserName:      name,
@@ -387,6 +428,7 @@ func (h *BookingHandler) WalkInCheckIn(c *gin.Context) {
 		PaymentPlan:   req.PaymentPlan,
 		DepositMethod: toNullableText(req.DepositMethod),
 		CheckedInBy:   staffActorID(c),
+		Guests:        int32(req.Guests),
 	})
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -414,5 +456,5 @@ func (h *BookingHandler) WalkInCheckIn(c *gin.Context) {
 		fmt.Sprintf("Walk-in check-in %s for %s, room %s", booking.BookingReference, name, room.Number),
 		map[string]any{"room": room.Number, "total": booking.Total})
 
-	c.JSON(http.StatusCreated, booking)
+	c.JSON(http.StatusCreated, h.bookingResponse(c.Request.Context(), booking))
 }

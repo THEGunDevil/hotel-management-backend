@@ -53,6 +53,7 @@ type Booking struct {
 	Notes            string             `json:"notes"`
 	Source           string             `json:"source"`
 	CreatedBy        pgtype.UUID        `json:"created_by"`
+	Guests           int32              `json:"guests"`
 }
 
 type Guest struct {

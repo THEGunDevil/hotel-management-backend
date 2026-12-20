@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"hotel-management-backend/internal/database"
@@ -23,6 +24,46 @@ func NewPaymentHandler(db *database.Queries, pool *pgxpool.Pool) *PaymentHandler
 	return &PaymentHandler{DB: db, Pool: pool}
 }
 
+// PaymentResponse wraps a stored payment with the recorder's display name.
+type PaymentResponse struct {
+	database.Payment
+	RecordedByName string `json:"recorded_by_name,omitempty"`
+}
+
+// PaymentDetailResponse wraps a payment-with-details row with the recorder's name.
+type PaymentDetailResponse struct {
+	database.ListPaymentsWithDetailsRow
+	RecordedByName string `json:"recorded_by_name,omitempty"`
+}
+
+func (h *PaymentHandler) paymentDetailResponse(ctx context.Context, row database.ListPaymentsWithDetailsRow) PaymentDetailResponse {
+	r := PaymentDetailResponse{ListPaymentsWithDetailsRow: row}
+	if row.RecordedBy.Valid {
+		if u, err := h.DB.GetUserByID(ctx, row.RecordedBy); err == nil {
+			r.RecordedByName = u.UserName
+		}
+	}
+	return r
+}
+
+func (h *PaymentHandler) paymentDetailResponses(ctx context.Context, rows []database.ListPaymentsWithDetailsRow) []PaymentDetailResponse {
+	out := make([]PaymentDetailResponse, len(rows))
+	for i, r := range rows {
+		out[i] = h.paymentDetailResponse(ctx, r)
+	}
+	return out
+}
+
+func (h *PaymentHandler) paymentResponse(ctx context.Context, p database.Payment) PaymentResponse {
+	r := PaymentResponse{Payment: p}
+	if p.RecordedBy.Valid {
+		if u, err := h.DB.GetUserByID(ctx, p.RecordedBy); err == nil {
+			r.RecordedByName = u.UserName
+		}
+	}
+	return r
+}
+
 type AddPaymentRequest struct {
 	Amount int32   `json:"amount" binding:"required,gt=0"`
 	Method string  `json:"method" binding:"required"`
@@ -41,7 +82,7 @@ func (h *PaymentHandler) GetPayments(c *gin.Context) {
 	if payments == nil {
 		payments = []database.ListPaymentsWithDetailsRow{}
 	}
-	c.JSON(http.StatusOK, payments)
+	c.JSON(http.StatusOK, h.paymentDetailResponses(c.Request.Context(), payments))
 }
 
 // POST /api/bookings/:id/payments (staff and admin)
@@ -141,5 +182,6 @@ func (h *PaymentHandler) AddPayment(c *gin.Context) {
 	logAudit(c, h.DB, "payment.create", "booking", uuidString(bookingID),
 		fmt.Sprintf("Recorded %s payment ৳%d by %s for %s (%s)", kind, req.Amount, req.Method, booking.UserName, status),
 		map[string]any{"amount": req.Amount, "method": req.Method, "trx_id": trx, "status": status})
-	c.JSON(http.StatusCreated, payment)
+	_ = h.DB.LogActivity(c.Request.Context(), fmt.Sprintf("Recorded payment ৳%d for %s", req.Amount, booking.UserName))
+	c.JSON(http.StatusCreated, h.paymentResponse(c.Request.Context(), payment))
 }
