@@ -112,6 +112,12 @@ func NewRateLimits() (*RateLimits, error) {
 	defer cancel()
 	if err := l.client.Ping(ctx).Err(); err != nil {
 		_ = l.client.Close()
+		if !production {
+			l.client = nil
+			l.store = &memoryStore{hits: make(map[string]memoryWindow)}
+			log.Print("Redis unavailable in development; rate limiting uses local memory. Set REDIS_URL to a reachable Redis instance to test shared limits.")
+			return l, nil
+		}
 		return nil, errors.New("cannot connect to Redis")
 	}
 	l.store = &redisStore{client: l.client}

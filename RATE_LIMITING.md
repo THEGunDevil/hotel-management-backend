@@ -14,4 +14,10 @@ The Vercel API route signs the visitor IP supplied by Vercel. The backend accept
 
 Login limits are 20 attempts per IP per minute and 30 per account per 15 minutes. Other existing endpoint limits use the same Redis counters. Successful attempts also count. Redis errors return 503 for limited routes. Production startup fails if Redis or the signing secret is missing or unavailable.
 
-For local development, `REDIS_URL` is optional and counters fall back to process memory. Set it locally to test Redis. The frontend signs requests only on Vercel, where the platform supplies the trusted visitor header.
+PostgreSQL stores hotel records. Redis independently stores rate-limit counters. The Go backend connects to both services separately.
+
+For local development, leave `REDIS_URL` empty to use process memory. A configured but unreachable Redis instance also falls back to memory with a warning. To test shared counters, run a local Redis instance and set `REDIS_URL=redis://localhost:6379/0`. Render private hostnames are reachable from the Render private network.
+
+PostgreSQL accepts either `DATABASE_URL` or the individual `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` and `DB_SSLMODE` settings. `DATABASE_URL` takes precedence.
+
+The frontend signs requests only on Vercel, where the platform supplies the trusted visitor header.

@@ -5,6 +5,15 @@ import (
 	"time"
 )
 
+func TestHotelCalendarDate(t *testing.T) {
+	location := time.FixedZone("Dhaka", 6*60*60)
+	now := time.Date(2026, 12, 20, 19, 30, 0, 0, time.UTC)
+	want := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	if got := hotelCalendarDate(now, location); !got.Equal(want) || got.Location() != time.UTC {
+		t.Fatalf("hotelCalendarDate() = %v, want %v", got, want)
+	}
+}
+
 func TestIsPastDate(t *testing.T) {
 	today := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	cases := []struct {

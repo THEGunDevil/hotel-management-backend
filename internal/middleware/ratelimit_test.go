@@ -17,6 +17,24 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+func TestUnavailableRedisEnvironmentPolicy(t *testing.T) {
+	t.Setenv("REDIS_URL", "redis://127.0.0.1:1")
+	t.Setenv("RATE_LIMIT_PROXY_SECRET", strings.Repeat("s", 32))
+	t.Setenv("APP_ENV", "development")
+	limits, err := NewRateLimits()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer limits.Close()
+	if _, ok := limits.store.(*memoryStore); !ok {
+		t.Fatal("development should fall back to local counters")
+	}
+	t.Setenv("APP_ENV", "production")
+	if _, err := NewRateLimits(); err == nil {
+		t.Fatal("production must reject unavailable Redis")
+	}
+}
+
 func TestSignedClientIP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	secret := []byte(strings.Repeat("s", 32))

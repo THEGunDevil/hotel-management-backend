@@ -6,12 +6,13 @@ type Config struct {
 	Port   string
 	AppEnv string
 
-	DBHost     string
-	DBPort     string
-	DBUser     string
-	DBPassword string
-	DBName     string
-	DBSSLMode  string
+	DBHost      string
+	DBPort      string
+	DBUser      string
+	DBPassword  string
+	DBName      string
+	DBSSLMode   string
+	DatabaseURL string
 
 	AccessTokenSecret  string
 	RefreshTokenSecret string
@@ -30,6 +31,7 @@ func Load() *Config {
 		DBPassword:         getEnv("DB_PASSWORD", ""),
 		DBName:             getEnv("DB_NAME", ""),
 		DBSSLMode:          getEnv("DB_SSLMODE", "disable"),
+		DatabaseURL:        os.Getenv("DATABASE_URL"),
 		AccessTokenSecret:  getEnv("ACCESS_TOKEN_SECRET", ""),
 		RefreshTokenSecret: getEnv("REFRESH_TOKEN_SECRET", ""),
 		HotelName:          getEnv("HOTEL_NAME", "Hotel"),

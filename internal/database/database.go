@@ -3,17 +3,18 @@ package database
 import (
 	"context"
 	"fmt"
-	"log"
-	"time"
 	"hotel-management-backend/internal/config"
+	"net"
+	"net/url"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func Connect(cfg *config.Config) (*pgxpool.Pool, error) {
-	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=%s", cfg.DBUser, cfg.DBPassword, cfg.DBHost, cfg.DBPort, cfg.DBName, cfg.DBSSLMode)
-	if dsn == "" {
-		log.Fatalln("No database url found.")
+	dsn := databaseDSN(cfg)
+	if cfg.DatabaseURL == "" && cfg.DBName == "" {
+		return nil, fmt.Errorf("set DATABASE_URL or DB_NAME and the PostgreSQL connection settings")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -36,6 +37,22 @@ func Connect(cfg *config.Config) (*pgxpool.Pool, error) {
 	}
 	fmt.Println("Successfully connected to PostgreSQl with pgx1 ✅")
 	return dbPool, err
+}
+
+func databaseDSN(cfg *config.Config) string {
+	if cfg.DatabaseURL != "" {
+		return cfg.DatabaseURL
+	}
+	u := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(cfg.DBUser, cfg.DBPassword),
+		Host:   net.JoinHostPort(cfg.DBHost, cfg.DBPort),
+		Path:   "/" + cfg.DBName,
+	}
+	q := url.Values{}
+	q.Set("sslmode", cfg.DBSSLMode)
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 func NewQueries(pool *pgxpool.Pool) *Queries {
 	return New(pool) // New() is auto-provided by sqlc inside db.go

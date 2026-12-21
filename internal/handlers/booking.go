@@ -734,7 +734,14 @@ func hotelLocation() *time.Location {
 }
 
 func hotelToday() time.Time {
-	return time.Now().In(hotelLocation()).Truncate(24 * time.Hour)
+	return hotelCalendarDate(time.Now(), hotelLocation())
+}
+
+// Booking dates are parsed as UTC dates. Preserve the hotel's calendar day
+// in the same representation when comparing them.
+func hotelCalendarDate(now time.Time, location *time.Location) time.Time {
+	local := now.In(location)
+	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
 }
 
 func maxStayNights() int {
