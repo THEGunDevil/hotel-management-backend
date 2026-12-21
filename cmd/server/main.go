@@ -22,6 +22,7 @@ import (
 )
 
 type Server struct {
+	limits            *middleware.RateLimits
 	router            *gin.Engine
 	dbPool            *pgxpool.Pool
 	dbQueries         *database.Queries
@@ -76,6 +77,12 @@ func main() {
 	}
 	defer pool.Close()
 
+	limits, err := middleware.NewRateLimits()
+	if err != nil {
+		log.Fatalf("Rate limit initialization failed: %v", err)
+	}
+	defer limits.Close()
+
 	r := gin.New()
 	r.Use(
 		cors.New(cors.Config{
@@ -121,6 +128,7 @@ func main() {
 		controlHandler:    handlers.NewControlHandler(queries),
 		nightAuditHandler: handlers.NewNightAuditHandler(queries, pool),
 		hotelName:         cfg.HotelName,
+		limits:            limits,
 	}
 
 	server.setupRoutes()
@@ -176,8 +184,8 @@ func (s *Server) setupRoutes() {
 
 	auth := s.router.Group("/auth")
 	{
-		auth.POST("/register", middleware.RateLimiterWith(10, time.Minute), userHandler.Register)
-		auth.POST("/login", middleware.RateLimiterWith(20, time.Minute), userHandler.LogIn)
+		auth.POST("/register", s.limits.RateLimiterWith(10, time.Minute), userHandler.Register)
+		auth.POST("/login", s.limits.RateLimiterWith(20, time.Minute), s.limits.LoginAccountLimit(), userHandler.LogIn)
 		auth.POST("/refresh", userHandler.Refresh)
 		auth.POST("/logout", userHandler.LogOut)
 	}
@@ -189,7 +197,7 @@ func (s *Server) setupRoutes() {
 		users.DELETE("/avatar", middleware.AuthMiddleware(s.jwt, s.dbQueries), userHandler.DeleteAvatar)
 	}
 
-	otp := s.router.Group("/otp", middleware.AuthMiddleware(s.jwt, s.dbQueries), middleware.RateLimiterWith(10, time.Minute))
+	otp := s.router.Group("/otp", middleware.AuthMiddleware(s.jwt, s.dbQueries), s.limits.RateLimiterWith(10, time.Minute))
 	{
 		otp.POST("/send", userHandler.SendOTP)
 		otp.POST("/verify", userHandler.VerifyOTP)
@@ -206,7 +214,7 @@ func (s *Server) setupRoutes() {
 		adminRead.GET("/users/:id", userHandler.GetUserDetail)
 		adminRead.GET("/dashboard", s.controlHandler.GetDashboard)
 		adminRead.GET("/calendar", s.controlHandler.GetCalendar)
-		adminRead.GET("/search", middleware.RateLimiterWith(60, time.Minute), s.controlHandler.GlobalSearch)
+		adminRead.GET("/search", s.limits.RateLimiterWith(60, time.Minute), s.controlHandler.GlobalSearch)
 		adminRead.GET("/guests-crm", s.controlHandler.ListGuestCRM)
 		adminRead.GET("/guests-crm/export", s.controlHandler.ExportGuestCRM)
 		adminRead.GET("/guests-crm/:phone", s.controlHandler.GetGuestCRM)
@@ -239,17 +247,17 @@ func (s *Server) setupRoutes() {
 	// Public room & settings read routes
 	api.GET("/rooms", s.roomHandler.GetRooms)
 	api.GET("/rooms/available", s.roomHandler.GetAvailableRooms)
-	api.GET("/settings/public", middleware.RateLimiterWith(120, time.Minute), s.settingHandler.GetPublicSettings)
+	api.GET("/settings/public", s.limits.RateLimiterWith(120, time.Minute), s.settingHandler.GetPublicSettings)
 
 	// Public booking routes (guests can request a booking without an account)
-	api.POST("/bookings/lookup", middleware.RateLimiterWith(20, time.Minute), s.bookingHandler.LookupGuestBookings)
+	api.POST("/bookings/lookup", s.limits.RateLimiterWith(20, time.Minute), s.bookingHandler.LookupGuestBookings)
 	api.POST("/bookings",
-		middleware.RateLimiterWith(10, time.Minute),
+		s.limits.RateLimiterWith(10, time.Minute),
 		middleware.OptionalAuthMiddleware(s.jwt, s.dbQueries),
 		s.bookingHandler.CreateBooking,
 	)
-	api.POST("/bookings/:id/resend-otp", middleware.RateLimiterWith(10, time.Minute), s.bookingHandler.ResendBookingOTP)
-	api.POST("/bookings/:id/verify-otp", middleware.RateLimiterWith(10, time.Minute), s.bookingHandler.VerifyBookingOTP)
+	api.POST("/bookings/:id/resend-otp", s.limits.RateLimiterWith(10, time.Minute), s.bookingHandler.ResendBookingOTP)
+	api.POST("/bookings/:id/verify-otp", s.limits.RateLimiterWith(10, time.Minute), s.bookingHandler.VerifyBookingOTP)
 
 	// Protected routes
 	protected := api.Group("")
@@ -280,8 +288,8 @@ func (s *Server) setupRoutes() {
 			adminOnly.POST("/rooms", s.roomHandler.CreateRoom)
 			adminOnly.PUT("/rooms/:id", s.roomHandler.UpdateRoom)
 			adminOnly.DELETE("/rooms/:id", s.roomHandler.DeleteRoom)
-			adminOnly.POST("/rooms/:id/image", middleware.RateLimiterWith(20, time.Minute), s.roomHandler.UploadRoomImage)
-			adminOnly.DELETE("/rooms/:id/image", middleware.RateLimiterWith(20, time.Minute), s.roomHandler.DeleteRoomImage)
+			adminOnly.POST("/rooms/:id/image", s.limits.RateLimiterWith(20, time.Minute), s.roomHandler.UploadRoomImage)
+			adminOnly.DELETE("/rooms/:id/image", s.limits.RateLimiterWith(20, time.Minute), s.roomHandler.DeleteRoomImage)
 			adminOnly.POST("/guests", s.guestHandler.CreateGuest)
 			adminOnly.PUT("/guests/:id", s.guestHandler.UpdateGuest)
 			adminOnly.POST("/payments/:id/verify", s.paymentHandler.VerifyPayment)
