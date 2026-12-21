@@ -148,6 +148,7 @@ type Setting struct {
 	SmsSenderID              string             `json:"sms_sender_id"`
 	SmsLastError             string             `json:"sms_last_error"`
 	SmsLastErrorAt           pgtype.Timestamptz `json:"sms_last_error_at"`
+	ShowLanguageToggle       bool               `json:"show_language_toggle"`
 }
 
 type User struct {

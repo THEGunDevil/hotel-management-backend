@@ -23,53 +23,55 @@ func NewSettingHandler(db *database.Queries) *SettingHandler {
 }
 
 type UpdateSettingsRequest struct {
-	HotelName      string `json:"hotel_name"`
-	Phone          string `json:"phone"`
-	WhatsApp       string `json:"whatsapp"`
-	Email          string `json:"email"`
-	Address        string `json:"address"`
-	MapURL         string `json:"map_url"`
-	CheckInTime    string `json:"check_in_time"`
-	CheckOutTime   string `json:"check_out_time"`
-	Policies       string `json:"policies"`
-	FooterText     string `json:"footer_text"`
-	HeroTitle      string `json:"hero_title"`
-	HeroSubtitle   string `json:"hero_subtitle"`
-	Tagline        string `json:"tagline"`
-	LocationLabel  string `json:"location_label"`
-	FacebookURL    string `json:"facebook_url"`
-	InstagramURL   string `json:"instagram_url"`
+	HotelName                string `json:"hotel_name"`
+	Phone                    string `json:"phone"`
+	WhatsApp                 string `json:"whatsapp"`
+	Email                    string `json:"email"`
+	Address                  string `json:"address"`
+	MapURL                   string `json:"map_url"`
+	CheckInTime              string `json:"check_in_time"`
+	CheckOutTime             string `json:"check_out_time"`
+	Policies                 string `json:"policies"`
+	FooterText               string `json:"footer_text"`
+	HeroTitle                string `json:"hero_title"`
+	HeroSubtitle             string `json:"hero_subtitle"`
+	Tagline                  string `json:"tagline"`
+	LocationLabel            string `json:"location_label"`
+	FacebookURL              string `json:"facebook_url"`
+	InstagramURL             string `json:"instagram_url"`
 	AdminName                string `json:"admin_name"`
 	AdminEmail               string `json:"admin_email"`
 	DepositPercent           int32  `json:"deposit_percent"`
 	DepositEnabled           *bool  `json:"deposit_enabled"`
 	PhoneVerificationEnabled *bool  `json:"phone_verification_enabled"`
+	ShowLanguageToggle       *bool  `json:"show_language_toggle"`
 	SmsSenderID              string `json:"sms_sender_id"`
 }
 
 // PublicSettings is the read-only subset shown on the public website.
 // It never contains admin or internal fields.
 type PublicSettings struct {
-	HotelName      string   `json:"hotel_name"`
-	Phone          string   `json:"phone"`
-	WhatsApp       string   `json:"whatsapp"`
-	Email          string   `json:"email"`
-	Address        string   `json:"address"`
-	MapURL         string   `json:"map_url"`
-	CheckInTime    string   `json:"check_in_time"`
-	CheckOutTime   string   `json:"check_out_time"`
-	Policies       []string `json:"policies"`
-	FooterText     string   `json:"footer_text"`
-	HeroTitle      string   `json:"hero_title"`
-	HeroSubtitle   string   `json:"hero_subtitle"`
-	Tagline        string   `json:"tagline"`
-	LocationLabel  string   `json:"location_label"`
-	FacebookURL    string   `json:"facebook_url"`
-	InstagramURL   string   `json:"instagram_url"`
+	HotelName                string   `json:"hotel_name"`
+	Phone                    string   `json:"phone"`
+	WhatsApp                 string   `json:"whatsapp"`
+	Email                    string   `json:"email"`
+	Address                  string   `json:"address"`
+	MapURL                   string   `json:"map_url"`
+	CheckInTime              string   `json:"check_in_time"`
+	CheckOutTime             string   `json:"check_out_time"`
+	Policies                 []string `json:"policies"`
+	FooterText               string   `json:"footer_text"`
+	HeroTitle                string   `json:"hero_title"`
+	HeroSubtitle             string   `json:"hero_subtitle"`
+	Tagline                  string   `json:"tagline"`
+	LocationLabel            string   `json:"location_label"`
+	FacebookURL              string   `json:"facebook_url"`
+	InstagramURL             string   `json:"instagram_url"`
 	Currency                 string   `json:"currency"`
 	DepositPercent           int32    `json:"deposit_percent"`
 	DepositEnabled           bool     `json:"deposit_enabled"`
 	PhoneVerificationEnabled bool     `json:"phone_verification_enabled"`
+	ShowLanguageToggle       bool     `json:"show_language_toggle"`
 }
 
 func publicSettingsFrom(s database.Setting) PublicSettings {
@@ -80,26 +82,27 @@ func publicSettingsFrom(s database.Setting) PublicSettings {
 		}
 	}
 	return PublicSettings{
-		HotelName:      s.HotelName,
-		Phone:          s.Phone,
-		WhatsApp:       s.Whatsapp,
-		Email:          s.Email,
-		Address:        s.Address,
-		MapURL:         s.MapUrl,
-		CheckInTime:    s.CheckInTime,
-		CheckOutTime:   s.CheckOutTime,
-		Policies:       policies,
-		FooterText:     s.FooterText,
-		HeroTitle:      s.HeroTitle,
-		HeroSubtitle:   s.HeroSubtitle,
-		Tagline:        s.Tagline,
-		LocationLabel:  s.LocationLabel,
-		FacebookURL:    s.FacebookUrl,
-		InstagramURL:   s.InstagramUrl,
+		HotelName:                s.HotelName,
+		Phone:                    s.Phone,
+		WhatsApp:                 s.Whatsapp,
+		Email:                    s.Email,
+		Address:                  s.Address,
+		MapURL:                   s.MapUrl,
+		CheckInTime:              s.CheckInTime,
+		CheckOutTime:             s.CheckOutTime,
+		Policies:                 policies,
+		FooterText:               s.FooterText,
+		HeroTitle:                s.HeroTitle,
+		HeroSubtitle:             s.HeroSubtitle,
+		Tagline:                  s.Tagline,
+		LocationLabel:            s.LocationLabel,
+		FacebookURL:              s.FacebookUrl,
+		InstagramURL:             s.InstagramUrl,
 		Currency:                 s.Currency,
 		DepositPercent:           s.DepositPercent,
 		DepositEnabled:           s.DepositEnabled,
 		PhoneVerificationEnabled: s.PhoneVerificationEnabled,
+		ShowLanguageToggle:       s.ShowLanguageToggle,
 	}
 }
 
@@ -115,7 +118,7 @@ func (h *SettingHandler) GetPublicSettings(c *gin.Context) {
 		return
 	}
 
-	c.Header("Cache-Control", "public, max-age=60, stale-while-revalidate=300")
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, publicSettingsFrom(settings))
 }
 
@@ -148,9 +151,9 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 }
 
 var (
-	bdPhonePattern    = regexp.MustCompile(`^01\d{3}-?\d{6}$`)
-	whatsappPattern   = regexp.MustCompile(`^\+?[1-9]\d{7,14}$`)
-	timePattern       = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+	bdPhonePattern  = regexp.MustCompile(`^01\d{3}-?\d{6}$`)
+	whatsappPattern = regexp.MustCompile(`^\+?[1-9]\d{7,14}$`)
+	timePattern     = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 )
 
 func validEmailAddress(s string) bool {
@@ -293,6 +296,10 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	if req.PhoneVerificationEnabled != nil {
 		phoneVerificationEnabled = *req.PhoneVerificationEnabled
 	}
+	showLanguageToggle := current.ShowLanguageToggle
+	if req.ShowLanguageToggle != nil {
+		showLanguageToggle = *req.ShowLanguageToggle
+	}
 	if phoneVerificationEnabled && !smsSenderAvailable(req.SmsSenderID) {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Add an SMS sender ID before turning on phone verification.",
@@ -327,6 +334,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		DepositPercent:           req.DepositPercent,
 		DepositEnabled:           depositEnabled,
 		PhoneVerificationEnabled: phoneVerificationEnabled,
+		ShowLanguageToggle:       showLanguageToggle,
 		SmsSenderID:              req.SmsSenderID,
 	})
 	if err != nil {

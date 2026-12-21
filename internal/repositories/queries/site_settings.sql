@@ -25,6 +25,7 @@ SET hotel_name      = $1,
     deposit_enabled            = $20,
     phone_verification_enabled = $21,
     sms_sender_id              = $22,
+    show_language_toggle       = $23,
     updated_at                 = NOW()
 WHERE id = 1
 RETURNING *;

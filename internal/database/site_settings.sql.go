@@ -22,7 +22,7 @@ func (q *Queries) ClearSmsDeliveryError(ctx context.Context) error {
 }
 
 const getSettings = `-- name: GetSettings :one
-SELECT id, hotel_name, phone, email, address, currency, admin_name, admin_email, deposit_percent, updated_at, whatsapp, map_url, check_in_time, check_out_time, policies, footer_text, hero_title, hero_subtitle, tagline, location_label, facebook_url, instagram_url, deposit_enabled, phone_verification_enabled, sms_sender_id, sms_last_error, sms_last_error_at FROM settings WHERE id = 1
+SELECT id, hotel_name, phone, email, address, currency, admin_name, admin_email, deposit_percent, updated_at, whatsapp, map_url, check_in_time, check_out_time, policies, footer_text, hero_title, hero_subtitle, tagline, location_label, facebook_url, instagram_url, deposit_enabled, phone_verification_enabled, sms_sender_id, sms_last_error, sms_last_error_at, show_language_toggle FROM settings WHERE id = 1
 `
 
 func (q *Queries) GetSettings(ctx context.Context) (Setting, error) {
@@ -56,6 +56,7 @@ func (q *Queries) GetSettings(ctx context.Context) (Setting, error) {
 		&i.SmsSenderID,
 		&i.SmsLastError,
 		&i.SmsLastErrorAt,
+		&i.ShowLanguageToggle,
 	)
 	return i, err
 }
@@ -96,9 +97,10 @@ SET hotel_name      = $1,
     deposit_enabled            = $20,
     phone_verification_enabled = $21,
     sms_sender_id              = $22,
+    show_language_toggle       = $23,
     updated_at                 = NOW()
 WHERE id = 1
-RETURNING id, hotel_name, phone, email, address, currency, admin_name, admin_email, deposit_percent, updated_at, whatsapp, map_url, check_in_time, check_out_time, policies, footer_text, hero_title, hero_subtitle, tagline, location_label, facebook_url, instagram_url, deposit_enabled, phone_verification_enabled, sms_sender_id, sms_last_error, sms_last_error_at
+RETURNING id, hotel_name, phone, email, address, currency, admin_name, admin_email, deposit_percent, updated_at, whatsapp, map_url, check_in_time, check_out_time, policies, footer_text, hero_title, hero_subtitle, tagline, location_label, facebook_url, instagram_url, deposit_enabled, phone_verification_enabled, sms_sender_id, sms_last_error, sms_last_error_at, show_language_toggle
 `
 
 type UpdateSettingsParams struct {
@@ -124,6 +126,7 @@ type UpdateSettingsParams struct {
 	DepositEnabled           bool   `json:"deposit_enabled"`
 	PhoneVerificationEnabled bool   `json:"phone_verification_enabled"`
 	SmsSenderID              string `json:"sms_sender_id"`
+	ShowLanguageToggle       bool   `json:"show_language_toggle"`
 }
 
 func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) (Setting, error) {
@@ -150,6 +153,7 @@ func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) 
 		arg.DepositEnabled,
 		arg.PhoneVerificationEnabled,
 		arg.SmsSenderID,
+		arg.ShowLanguageToggle,
 	)
 	var i Setting
 	err := row.Scan(
@@ -180,6 +184,7 @@ func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) 
 		&i.SmsSenderID,
 		&i.SmsLastError,
 		&i.SmsLastErrorAt,
+		&i.ShowLanguageToggle,
 	)
 	return i, err
 }
