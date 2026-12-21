@@ -229,16 +229,19 @@ func (q *Queries) IncrementOTPAttempts(ctx context.Context, arg IncrementOTPAtte
 	return attempts, err
 }
 
-const markBookingPhoneVerified = `-- name: MarkBookingPhoneVerified :exec
+const markBookingPhoneVerified = `-- name: MarkBookingPhoneVerified :one
 UPDATE bookings
 SET phone_verified = TRUE,
     updated_at = NOW()
-WHERE id = $1
+WHERE id = $1 AND status = 'Pending' AND phone_verified = FALSE
+RETURNING id
 `
 
-func (q *Queries) MarkBookingPhoneVerified(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, markBookingPhoneVerified, id)
-	return err
+func (q *Queries) MarkBookingPhoneVerified(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, markBookingPhoneVerified, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const markUserEmailVerified = `-- name: MarkUserEmailVerified :exec

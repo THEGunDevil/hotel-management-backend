@@ -72,6 +72,13 @@ type AddPaymentRequest struct {
 	Status string  `json:"status"`
 }
 
+// Pending payments reserve balance until rejected, so simultaneous recordings
+// and later approvals cannot collectively exceed the booking total.
+func paymentFits(total, extra int32, committed int64, amount int32) bool {
+	return amount > 0 && committed >= 0 && committed <= int64(total)+int64(extra) &&
+		int64(amount) <= int64(total)+int64(extra)-committed
+}
+
 // GET /api/payments (staff and admin)
 func (h *PaymentHandler) GetPayments(c *gin.Context) {
 	payments, err := h.DB.ListPaymentsWithDetails(c.Request.Context())
@@ -115,7 +122,14 @@ func (h *PaymentHandler) AddPayment(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	booking, err := h.DB.GetBookingByID(ctx, bookingID)
+	tx, err := h.Pool.Begin(ctx)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to start payment"})
+		return
+	}
+	defer tx.Rollback(ctx)
+	q := h.DB.WithTx(tx)
+	booking, err := q.LockBookingForUpdate(ctx, bookingID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Booking not found"})
@@ -129,14 +143,14 @@ func (h *PaymentHandler) AddPayment(c *gin.Context) {
 		return
 	}
 
-	totalPaid, err := h.DB.SumPaidForBooking(ctx, bookingID)
+	totalPaid, err := q.SumCommittedPayments(ctx, database.SumCommittedPaymentsParams{BookingID: bookingID})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to calculate paid amount"})
 		return
 	}
-	totalDue := booking.Total + booking.Extra
+	totalDue := int64(booking.Total) + int64(booking.Extra)
 	remaining := totalDue - totalPaid
-	if req.Amount > remaining {
+	if !paymentFits(booking.Total, booking.Extra, totalPaid, req.Amount) {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error":            "Payment amount exceeds remaining balance",
 			"remainingBalance": remaining,
@@ -160,7 +174,7 @@ func (h *PaymentHandler) AddPayment(c *gin.Context) {
 		}
 	}
 
-	payment, err := h.DB.CreatePaymentFull(ctx, database.CreatePaymentFullParams{
+	payment, err := q.CreatePaymentFull(ctx, database.CreatePaymentFullParams{
 		BookingID:  bookingID,
 		Amount:     req.Amount,
 		Method:     req.Method,
@@ -177,6 +191,10 @@ func (h *PaymentHandler) AddPayment(c *gin.Context) {
 		}
 		log.Printf("[Payment] create: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to record payment"})
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to commit payment"})
 		return
 	}
 	logAudit(c, h.DB, "payment.create", "booking", uuidString(bookingID),

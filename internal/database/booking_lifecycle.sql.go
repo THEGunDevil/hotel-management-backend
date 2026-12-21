@@ -52,6 +52,16 @@ func (q *Queries) CancelBookingRow(ctx context.Context, id pgtype.UUID) (Booking
 	return i, err
 }
 
+const cancelUnverifiedGuestBooking = `-- name: CancelUnverifiedGuestBooking :exec
+UPDATE bookings SET status = 'Cancelled', updated_at = NOW()
+WHERE id = $1 AND status = 'Pending' AND phone_verified = FALSE AND user_id IS NULL
+`
+
+func (q *Queries) CancelUnverifiedGuestBooking(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, cancelUnverifiedGuestBooking, id)
+	return err
+}
+
 const checkInBookingRow = `-- name: CheckInBookingRow :one
 UPDATE bookings
 SET status        = 'Checked-in',

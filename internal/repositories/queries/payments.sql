@@ -10,6 +10,13 @@ VALUES ($1, $2, $3, $4, CURRENT_DATE)
 RETURNING *;
 
 -- name: SumPaidForBooking :one
-SELECT COALESCE(SUM(amount), 0)::int AS total_paid
+SELECT COALESCE(SUM(amount), 0)::bigint AS total_paid
 FROM payments
 WHERE booking_id = $1 AND status = 'Verified';
+
+-- name: SumCommittedPayments :one
+SELECT COALESCE(SUM(amount), 0)::bigint AS total
+FROM payments
+WHERE booking_id = sqlc.arg(booking_id)
+  AND status IN ('Pending', 'Verified')
+  AND (sqlc.narg(exclude_id)::uuid IS NULL OR id <> sqlc.narg(exclude_id)::uuid);

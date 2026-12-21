@@ -117,15 +117,35 @@ func (q *Queries) ListPaymentsByBookingID(ctx context.Context, bookingID pgtype.
 	return items, nil
 }
 
+const sumCommittedPayments = `-- name: SumCommittedPayments :one
+SELECT COALESCE(SUM(amount), 0)::bigint AS total
+FROM payments
+WHERE booking_id = $1
+  AND status IN ('Pending', 'Verified')
+  AND ($2::uuid IS NULL OR id <> $2::uuid)
+`
+
+type SumCommittedPaymentsParams struct {
+	BookingID pgtype.UUID `json:"booking_id"`
+	ExcludeID pgtype.UUID `json:"exclude_id"`
+}
+
+func (q *Queries) SumCommittedPayments(ctx context.Context, arg SumCommittedPaymentsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, sumCommittedPayments, arg.BookingID, arg.ExcludeID)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const sumPaidForBooking = `-- name: SumPaidForBooking :one
-SELECT COALESCE(SUM(amount), 0)::int AS total_paid
+SELECT COALESCE(SUM(amount), 0)::bigint AS total_paid
 FROM payments
 WHERE booking_id = $1 AND status = 'Verified'
 `
 
-func (q *Queries) SumPaidForBooking(ctx context.Context, bookingID pgtype.UUID) (int32, error) {
+func (q *Queries) SumPaidForBooking(ctx context.Context, bookingID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, sumPaidForBooking, bookingID)
-	var total_paid int32
+	var total_paid int64
 	err := row.Scan(&total_paid)
 	return total_paid, err
 }

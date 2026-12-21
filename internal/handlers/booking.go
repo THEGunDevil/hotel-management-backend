@@ -126,6 +126,16 @@ func (h *BookingHandler) cancelExpired(ctx context.Context) {
 	}
 }
 
+// Release a provisional hold even if the guest disconnected during SMS delivery.
+func (h *BookingHandler) releaseUnverifiedHold(id pgtype.UUID) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := h.DB.CancelUnverifiedGuestBooking(ctx, id); err != nil {
+		log.Printf("[Booking] failed to release unverified hold: %v", err)
+	}
+	_ = h.DB.DeleteBookingOTPByBookingID(ctx, id)
+}
+
 // CancelExpiredGuestBookings is called once at startup and every minute by main.
 func (h *BookingHandler) CancelExpiredGuestBookings(ctx context.Context) {
 	h.cancelExpired(ctx)
@@ -182,6 +192,10 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 	isStaff := role == "staff" || role == "admin"
 	userIDStr := c.GetString("userID")
 	isMember := userIDStr != ""
+	if !isStaff && !isMember && settings.PhoneVerificationEnabled && !phoneVerify {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Phone verification is temporarily unavailable. Please try again later or contact the hotel."})
+		return
+	}
 
 	// Never trust a user id, role or member phone sent by the client.
 	var userID pgtype.UUID
@@ -334,28 +348,27 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 	if !isMember && !isStaff && phoneVerify {
 		code, err := utils.GenerateOTP()
 		if err != nil {
-			_ = h.DB.DeleteBookingByID(ctx, booking.ID)
+			h.releaseUnverifiedHold(booking.ID)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create booking"})
 			return
 		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(code), bcrypt.DefaultCost)
 		if err != nil {
-			_ = h.DB.DeleteBookingByID(ctx, booking.ID)
+			h.releaseUnverifiedHold(booking.ID)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create booking"})
 			return
 		}
 		if err := h.DB.UpsertBookingOTP(ctx, booking.ID, string(hash), time.Now().Add(otpTTL), 0); err != nil {
-			_ = h.DB.DeleteBookingByID(ctx, booking.ID)
+			h.releaseUnverifiedHold(booking.ID)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create booking"})
 			return
 		}
 		if err := SendVerificationSMS(ctx, booking.Phone, code, settings.SmsSenderID); err != nil {
 			log.Printf("[Booking OTP Send] deliver: %v", err)
 			recordSMSError(ctx, h.DB, err)
-			_ = h.DB.DeleteBookingOTPByBookingID(ctx, booking.ID)
-			// Do not block the guest when SMS delivery fails (for example, a
-			// rejected sender ID). Fall through and keep the booking without
-			// SMS verification; admin settings shows the failure warning.
+			h.releaseUnverifiedHold(booking.ID)
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "We could not send the verification code. Please try again later or contact the hotel."})
+			return
 		} else {
 			clearSMSError(ctx, h.DB)
 			booking.BookingReference = ""
@@ -501,7 +514,11 @@ func (h *BookingHandler) VerifyBookingOTP(c *gin.Context) {
 		return
 	}
 
-	if err := h.DB.MarkBookingPhoneVerified(ctx, bookingID); err != nil {
+	if _, err := h.DB.MarkBookingPhoneVerified(ctx, bookingID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusConflict, gin.H{"error": "This booking request has expired or was already verified."})
+			return
+		}
 		log.Printf("[Booking OTP Verify] mark verified: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify"})
 		return
@@ -637,49 +654,18 @@ func (h *BookingHandler) CheckOut(c *gin.Context) {
 		extraNote = strings.TrimSpace(*req.ExtraNote)
 	}
 
-	ctx := c.Request.Context()
-	booking, err := h.DB.GetBookingByID(ctx, bookingID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Booking not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load booking"})
-		return
-	}
-
-	// Compute balance: total + extra - verified paid.
-	payments, err := h.DB.ListPaymentsByBookingID(ctx, bookingID)
-	if err != nil {
-		payments = nil
-	}
-	var paid int32
-	for _, p := range payments {
-		if p.Status == "Verified" {
-			paid += p.Amount
-		}
-	}
-	balance := booking.Total + req.Extra - paid
-
-	if balance > 0 {
-		if req.Waive {
-			reason := strings.TrimSpace(req.Reason)
-			if reason == "" {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "reason is required when waiving balance"})
-				return
-			}
-			// allowed
-		} else if !req.SettleLater {
-			c.JSON(http.StatusConflict, gin.H{"error": "outstanding balance", "balance": balance})
-			return
-		}
-	}
+	// The balance is calculated while holding the booking lock.
+	var balance int64
 
 	checkedOut, err := h.transitionBooking(c.Request.Context(), bookingID, transitionOptions{
-		To:        BookingStatusCompleted,
-		ActorID:   staffActorID(c),
-		Extra:     req.Extra,
-		ExtraNote: extraNote,
+		To:          BookingStatusCompleted,
+		ActorID:     staffActorID(c),
+		Extra:       req.Extra,
+		ExtraNote:   extraNote,
+		SettleLater: req.SettleLater,
+		Waive:       req.Waive,
+		Reason:      req.Reason,
+		Balance:     &balance,
 	})
 	if err != nil {
 		writeBookingError(c, err)

@@ -142,8 +142,8 @@ func (h *ControlHandler) ListAuditLogs(c *gin.Context) {
 func (h *ControlHandler) ListGuestCRM(c *gin.Context) {
 	page, size, offset := pageParams(c)
 	arg := database.ListGuestCRMParams{
-		Search: strings.TrimSpace(c.Query("search")),
-		Filter: strings.TrimSpace(c.Query("filter")),
+		Search:     strings.TrimSpace(c.Query("search")),
+		Filter:     strings.TrimSpace(c.Query("filter")),
 		PageOffset: int32(offset), PageLimit: int32(size),
 	}
 	ctx := c.Request.Context()
@@ -320,15 +320,58 @@ func (h *PaymentHandler) setPaymentStatus(c *gin.Context, status, action string)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load payment"})
 		return
 	}
+	tx, err := h.Pool.Begin(ctx)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to start payment update"})
+		return
+	}
+	defer tx.Rollback(ctx)
+	q := h.DB.WithTx(tx)
+	booking, err := q.LockBookingForUpdate(ctx, payment.BookingID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to lock booking"})
+		return
+	}
+	// Reload after acquiring the same lock used by payment creation.
+	payment, err = q.GetPaymentByID(ctx, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to reload payment"})
+		return
+	}
 	if payment.Status == status {
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to finish payment update"})
+			return
+		}
 		c.JSON(http.StatusOK, h.paymentResponse(c.Request.Context(), payment))
 		return
 	}
-	updated, err := h.DB.UpdatePaymentStatus(ctx, database.UpdatePaymentStatusParams{
+	if status == "Verified" {
+		if booking.Status == BookingStatusCancelled {
+			c.JSON(http.StatusConflict, gin.H{"error": "Cannot verify a payment for a cancelled booking."})
+			return
+		}
+		committed, err := q.SumCommittedPayments(ctx, database.SumCommittedPaymentsParams{
+			BookingID: payment.BookingID, ExcludeID: id,
+		})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to calculate payment balance"})
+			return
+		}
+		if !paymentFits(booking.Total, booking.Extra, committed, payment.Amount) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Payment exceeds the remaining balance."})
+			return
+		}
+	}
+	updated, err := q.UpdatePaymentStatus(ctx, database.UpdatePaymentStatusParams{
 		ID: id, Status: status,
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update payment"})
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to commit payment update"})
 		return
 	}
 	logAudit(c, h.DB, action, "payment", uuidString(id),

@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	BanUserByID(ctx context.Context, arg BanUserByIDParams) error
 	CancelBookingRow(ctx context.Context, id pgtype.UUID) (Booking, error)
+	CancelUnverifiedGuestBooking(ctx context.Context, id pgtype.UUID) error
 	CheckInBookingRow(ctx context.Context, arg CheckInBookingRowParams) (Booking, error)
 	CheckOutBooking(ctx context.Context, arg CheckOutBookingParams) (Booking, error)
 	CheckOutBookingWithTotal(ctx context.Context, arg CheckOutBookingWithTotalParams) (Booking, error)
@@ -90,7 +91,7 @@ type Querier interface {
 	LogActivity(ctx context.Context, message string) error
 	LookupUsers(ctx context.Context, search string) ([]LookupUsersRow, error)
 	MarkBookingNoShowRow(ctx context.Context, id pgtype.UUID) (Booking, error)
-	MarkBookingPhoneVerified(ctx context.Context, id pgtype.UUID) error
+	MarkBookingPhoneVerified(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	MarkNoShowsForDate(ctx context.Context, businessDate pgtype.Date) ([]MarkNoShowsForDateRow, error)
 	MarkUserEmailVerified(ctx context.Context, id pgtype.UUID) error
 	NightAuditCounts(ctx context.Context, businessDate pgtype.Date) (NightAuditCountsRow, error)
@@ -100,7 +101,8 @@ type Querier interface {
 	SetSmsDeliveryError(ctx context.Context, smsLastError string) error
 	SetUserEmailVerified(ctx context.Context, id pgtype.UUID) (SetUserEmailVerifiedRow, error)
 	SetUserPhoneVerified(ctx context.Context, id pgtype.UUID) (SetUserPhoneVerifiedRow, error)
-	SumPaidForBooking(ctx context.Context, bookingID pgtype.UUID) (int32, error)
+	SumCommittedPayments(ctx context.Context, arg SumCommittedPaymentsParams) (int64, error)
+	SumPaidForBooking(ctx context.Context, bookingID pgtype.UUID) (int64, error)
 	UnbanUserByID(ctx context.Context, id pgtype.UUID) error
 	UpdateAvatar(ctx context.Context, arg UpdateAvatarParams) error
 	UpdateBookingStatus(ctx context.Context, arg UpdateBookingStatusParams) (Booking, error)

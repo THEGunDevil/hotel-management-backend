@@ -24,6 +24,7 @@ import (
 //	Confirmed -> Cancelled
 //
 // Room status follows the booking:
+//
 //	Confirmed            -> room stays Available
 //	Cancelled            -> room stays as it is
 //	Checked-in           -> room becomes Occupied (room must be Available first)
@@ -77,10 +78,14 @@ func conflictError(format string, args ...any) error {
 }
 
 type transitionOptions struct {
-	To        string
-	ActorID   pgtype.UUID
-	Extra     int32
-	ExtraNote string
+	To          string
+	ActorID     pgtype.UUID
+	Extra       int32
+	ExtraNote   string
+	SettleLater bool
+	Waive       bool
+	Reason      string
+	Balance     *int64
 }
 
 // transitionBooking is the only place that changes a booking status and the
@@ -109,6 +114,18 @@ func (h *BookingHandler) transitionBooking(ctx context.Context, bookingID pgtype
 			"Cannot change a %s booking to %s.", booking.Status, to,
 		)
 	}
+	// Anonymous website bookings must finish SMS verification when enabled.
+	// A provisional hold must not be confirmed while SMS is in flight.
+	if (to == BookingStatusConfirmed || to == BookingStatusCheckedIn) &&
+		booking.Source == "website" && !booking.UserID.Valid && !booking.PhoneVerified {
+		settings, err := q.GetSettings(ctx)
+		if err != nil {
+			return database.Booking{}, err
+		}
+		if settings.PhoneVerificationEnabled {
+			return database.Booking{}, conflictError("Guest phone verification is required before confirming this booking.")
+		}
+	}
 
 	if to == BookingStatusCheckedIn {
 		room, err := q.LockRoomForUpdate(ctx, booking.RoomID)
@@ -125,6 +142,30 @@ func (h *BookingHandler) transitionBooking(ctx context.Context, bookingID pgtype
 			return database.Booking{}, conflictError(
 				"Room %s is %s. Check the guest out or free the room first.", room.Number, room.Status,
 			)
+		}
+	}
+	if to == BookingStatusCompleted {
+		paid, err := q.SumPaidForBooking(ctx, bookingID)
+		if err != nil {
+			return database.Booking{}, err
+		}
+		committed, err := q.SumCommittedPayments(ctx, database.SumCommittedPaymentsParams{BookingID: bookingID})
+		if err != nil {
+			return database.Booking{}, err
+		}
+		due := int64(booking.Total) + int64(opts.Extra)
+		if committed > due {
+			return database.Booking{}, conflictError("Recorded payments exceed the updated total.")
+		}
+		balance := due - paid
+		if opts.Balance != nil {
+			*opts.Balance = balance
+		}
+		if balance > 0 && opts.Waive && strings.TrimSpace(opts.Reason) == "" {
+			return database.Booking{}, &BookingTransitionError{Code: http.StatusBadRequest, Message: "reason is required when waiving balance"}
+		}
+		if balance > 0 && !opts.Waive && !opts.SettleLater {
+			return database.Booking{}, conflictError("Outstanding balance: ৳%d.", balance)
 		}
 	}
 

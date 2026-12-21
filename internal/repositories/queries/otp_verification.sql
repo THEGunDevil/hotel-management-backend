@@ -103,8 +103,9 @@ WHERE booking_id = $1
   AND verification_type = 'booking_phone';
 
 
--- name: MarkBookingPhoneVerified :exec
+-- name: MarkBookingPhoneVerified :one
 UPDATE bookings
 SET phone_verified = TRUE,
     updated_at = NOW()
-WHERE id = $1;
+WHERE id = $1 AND status = 'Pending' AND phone_verified = FALSE
+RETURNING id;

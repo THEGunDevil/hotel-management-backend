@@ -4,6 +4,10 @@ SELECT * FROM bookings WHERE id = $1 FOR UPDATE;
 -- name: LockRoomForUpdate :one
 SELECT * FROM rooms WHERE id = $1 FOR UPDATE;
 
+-- name: CancelUnverifiedGuestBooking :exec
+UPDATE bookings SET status = 'Cancelled', updated_at = NOW()
+WHERE id = $1 AND status = 'Pending' AND phone_verified = FALSE AND user_id IS NULL;
+
 -- name: ConfirmBookingRow :one
 UPDATE bookings
 SET status = 'Confirmed', updated_at = NOW()
